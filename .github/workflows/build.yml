@@ -1,0 +1,93 @@
+name: Prüfen und bauen
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      signiert: ${{ steps.apk.outputs.signiert }}
+      version: ${{ steps.apk.outputs.version }}
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Werkzeuge
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aapt dalvik-exchange zipalign apksigner libandroid-json-java zip
+          [ -f "$ANDROID_HOME/platforms/android-34/android.jar" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34"
+          echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-34/android.jar" >> "$GITHUB_ENV"
+      - name: Logik-Tests
+        run: tool/test.sh
+      - name: APK bauen
+        id: apk
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.jks"
+            export KEYSTORE="$RUNNER_TEMP/key.jks"
+          else
+            unset KEYSTORE_PASS
+          fi
+          app/build.sh
+          echo "version=$(sed -n 's/^VERSION_NAME=//p' app/version.txt)" >> "$GITHUB_OUTPUT"
+          if [ -n "$KEYSTORE_B64" ]; then
+            # Falscher Schlüssel: Die Handys könnten das Update nicht installieren
+            for a in app/build/Echo-*.apk; do
+              apksigner verify --min-sdk-version 26 --print-certs "$a" | grep -qi "SHA-256 digest: $(cat app/zertifikat.sha256)" \
+                || { echo "::error::$a hat nicht die feste Signatur"; exit 1; }
+            done
+            echo "signiert=ja" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Beide Rollen im simulierten Android
+        run: tool/geraete-test.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: Echo-Begleiter
+          path: |
+            app/build/Echo-Begleiter.apk
+            app/build/Echo-Anzeige.apk
+            app/test/geraete/target/bild/
+
+  release:
+    name: Veröffentlichen
+    needs: build
+    # Nur von main, nur mit fester Signatur und nur einmal je Version
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.signiert == 'ja'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Echo-Begleiter
+          path: paket
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then echo "v$VERSION gibt es schon"; exit 0; fi
+          cd paket/build
+          sha256sum Echo-*.apk > SHA256SUMS.txt
+          cat > ../text.md <<TEXT
+          **Echo-Anzeige** (zweites Handy): \`Echo-Anzeige.apk\` laden, öffnen, installieren.
+          **Haupthandy:** \`Echo-Begleiter.apk\` vom PC aus installieren, siehe [Anleitung](https://github.com/$GH_REPO/blob/main/docs/Anleitung.md#updates).
+          Was neu ist, steht im [Versionsverlauf](https://github.com/$GH_REPO#versionsverlauf).
+          TEXT
+          gh release create "v$VERSION" Echo-Begleiter.apk Echo-Anzeige.apk SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "Echo Begleiter $VERSION" --notes-file ../text.md --latest

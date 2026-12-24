@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="schwarz">#0A0A0A</color>
+    <color name="gelb">#FFD400</color>
+    <style name="Theme.Echo" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/schwarz</item>
+        <item name="android:colorAccent">@color/gelb</item>
+        <item name="android:statusBarColor">@color/schwarz</item>
+        <item name="android:navigationBarColor">@color/schwarz</item>
+    </style>
+    <style name="Theme.Echo.Anzeige">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="de.echowp.begleiter">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- HAUPTHANDY-ANFANG: fehlt in Echo-Anzeige.apk -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- HAUPTHANDY-ENDE -->
+
+    <!-- HAUPTHANDY-ANFANG: fehlt in Echo-Anzeige.apk -->
+    <!-- Nur für die Namen der Apps in der Filterliste. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+    <!-- HAUPTHANDY-ENDE -->
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Echo"
+        android:allowBackup="false">
+
+        <activity android:name=".StartActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    <!-- HAUPTHANDY-ANFANG: fehlt in Echo-Anzeige.apk -->
+        <activity android:name=".SenderActivity" android:exported="false" android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+    <!-- HAUPTHANDY-ENDE -->
+        <activity android:name=".AnzeigeActivity" android:exported="false" android:launchMode="singleTop"
+            android:theme="@style/Theme.Echo.Anzeige" android:screenOrientation="fullUser"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
+
+    <!-- HAUPTHANDY-ANFANG: fehlt in Echo-Anzeige.apk -->
+        <service android:name=".MitleserService" android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <service android:name=".SendeDienst" android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <receiver android:name=".Waechter" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    <!-- HAUPTHANDY-ENDE -->
+    </application>
+</manifest>
