@@ -58,7 +58,7 @@ public class GeraeteTest {
         ActivityController<AnzeigeActivity> k = Robolectric.buildActivity(AnzeigeActivity.class).setup();
         AnzeigeActivity a = k.get();
         warte("Code da", () -> !e.code().isEmpty() && feld(a, "empfaenger") != null);
-        warte("Code sichtbar", () -> text(a, "text").equals(Schluessel.lesbar(e.code())));
+        warte("Code sichtbar", () -> text(a, "text").equals(Schluessel.lesbar(e.code()) + "\n" + Empfaenger.eigeneAdresse()));
         bild(a, art + "-1-koppeln");
         Kanal kanal = null;
         for (int i = 0; i < 60 && kanal == null; i++) { try { kanal = Kanal.verbinden(new Socket("127.0.0.1", Kanal.PORT), e.schluessel()); } catch (ConnectException x) { Thread.sleep(50); } }
