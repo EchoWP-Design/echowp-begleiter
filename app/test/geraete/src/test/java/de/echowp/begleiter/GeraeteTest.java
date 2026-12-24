@@ -117,6 +117,23 @@ public class GeraeteTest {
         assertEquals(Einstellungen.ANZEIGE, new Einstellungen(c).rolle());
     }
 
+    /** Update-Hinweis: Anzeige lädt direkt, Haupthandy öffnet die Anleitung; ein vergessener Dialog geht von selbst zu. */
+    @Test public void updateHinweis() throws Exception {
+        for (boolean mitlesen : new boolean[] {false, true}) {
+            Activity a = Robolectric.buildActivity(Activity.class).setup().get();
+            Updater.zeigen(a, new String[] {"9.0.0", "https://github.com/x/Echo-Anzeige.apk"}, "1.1.0", mitlesen);
+            android.app.AlertDialog d = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(d.isShowing());
+            d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
+            shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertEquals(mitlesen ? Updater.ANLEITUNG : "https://github.com/x/Echo-Anzeige.apk", shadowOf(a).getNextStartedActivity().getDataString());
+            Updater.zeigen(a, new String[] {"9.0.0", "x"}, "1.1.0", mitlesen);
+            d = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(61));
+            assertFalse(d.isShowing());
+        }
+    }
+
     static Notification.Builder nb(Context c, String t, String x) { return new Notification.Builder(c, "x").setSmallIcon(1).setContentTitle(t).setContentText(x); }
     static StatusBarNotification sbn(String p, int id, Notification n) { return new StatusBarNotification(p, p, id, null, 1000 + id, 0, 0, n, android.os.Process.myUserHandle(), System.currentTimeMillis()); }
 

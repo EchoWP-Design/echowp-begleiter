@@ -10,5 +10,6 @@
 - Zwei APKs aus einem Code: Im Manifest steht alles fürs Haupthandy zwischen HAUPTHANDY-Marken und fehlt in `Echo-Anzeige.apk`. Grund: Play Protect sperrt APKs mit Benachrichtigungszugriff aus Browser/Dateimanager; am Haupthandy per `adb install`.
 - Repo ist öffentlich: Schlüssel und Passwörter nie einchecken. Signatur über GitHub-Secrets.
 - Neue Version: `app/version.txt` (VERSION_CODE nie senken), **Aktuelle Version** und Versionsverlauf in der README.
+- Updates: `Updater` liest höchstens einmal am Tag die GitHub-Releases (Tag `vX.Y.Z`), Logik in `Releases` (getestet). Die App installiert nichts selbst, `REQUEST_INSTALL_PACKAGES` nicht aufnehmen.
 - Corporate Design: Skill `echowp-corporate-design`. Echo selbst bleibt orange (#D97757).
 - Zu Beginn `HANDOFF.md` lesen (falls vorhanden); am Ende einer langen Sitzung `/handoff`.

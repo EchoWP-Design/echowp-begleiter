@@ -42,7 +42,7 @@ $neu = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Google.Platfo
 9. Fragt das POCO nach, innerhalb von zehn Sekunden **Installieren** antippen. Am PC steht am Ende `Success`.
 10. Danach am POCO **USB-Debugging** und **Über USB installieren** wieder ausschalten.
 
-Updates laufen genauso, ab Schritt 6.
+Spätere Updates: siehe [Updates](#updates).
 
 ## 3. POCO F9 Ultra: einrichten
 
@@ -66,6 +66,28 @@ Updates laufen genauso, ab Schritt 6.
 2. Danach am POCO unten das **Laufzeit-Protokoll** ansehen.
    - Kein Eintrag „Dienst neu gestartet“: alles gut.
    - „Dienst neu gestartet, letztes Lebenszeichen …“: Xiaomi hat die App beendet. Bitte Screenshot schicken.
+
+## Updates
+
+Beide Apps schauen höchstens einmal am Tag auf GitHub nach und melden eine neue Version. Von Hand geht es am POCO ganz unten mit **Nach Updates suchen**, am Edge 40 unter **Mehr > Nach Updates suchen**. Kopplung und Einstellungen bleiben erhalten.
+
+**Edge 40:** Im Hinweis **Herunterladen** antippen, die Datei öffnen, **Aktualisieren**.
+
+**POCO:** vom PC aus, weil Play Protect die App aus dem Browser sperrt. **USB-Debugging** und **Über USB installieren** einschalten, PowerShell öffnen und nacheinander eingeben:
+
+```
+Invoke-WebRequest "https://github.com/EchoWP-Design/echowp-begleiter/releases/latest/download/Echo-Begleiter.apk" -OutFile "$env:USERPROFILE\Downloads\Echo-Begleiter.apk"
+```
+
+```
+$neu = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Google.PlatformTools*" -Recurse -Filter adb.exe | Select-Object -First 1).FullName
+```
+
+```
+& $neu wait-for-device install -r "$env:USERPROFILE\Downloads\Echo-Begleiter.apk"
+```
+
+Dann das POCO entsperren und per USB anschließen. Am Ende steht `Success`. Danach beide Schalter wieder ausschalten.
 
 ## Wenn etwas nicht klappt
 

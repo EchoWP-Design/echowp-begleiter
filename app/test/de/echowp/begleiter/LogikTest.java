@@ -201,6 +201,15 @@ public class LogikTest {
         ok("Anklopfen findet nur die offene Adresse", Suche.anklopfen(java.util.Arrays.asList(leer, hier), offen.getLocalPort(), q, 500).equals(java.util.Arrays.asList(hier)));
         offen.close();
         ok("Nachbarn im Heimnetz ohne sich selbst", Suche.nachbarn(java.net.InetAddress.getByName("192.168.178.50")).size() == 253);
+        String r = "[{'tag_name':'v1.9.0','assets':[{'name':'A.apk','browser_download_url':'https://github.com/x/A9'}]},"
+                + "{'tag_name':'v1.10.0','assets':[{'name':'A.apk','browser_download_url':'https://github.com/x/A10'}]},"
+                + "{'tag_name':'v2.0.0','draft':true,'assets':[{'name':'A.apk','browser_download_url':'https://github.com/x/A20'}]},"
+                + "{'tag_name':'v3.0.0','assets':[{'name':'B.apk','browser_download_url':'https://github.com/x/B'}]},"
+                + "{'tag_name':'v4.0.0','assets':[{'name':'A.apk','browser_download_url':'http://boese.example/A'}]},{'tag_name':'test'}]";
+        String[] neu = Releases.neueste(r.replace('\'', '"'), "A.apk");
+        ok("Update: neueste passende Version", neu[0].equals("1.10.0") && neu[1].endsWith("/A10"));
+        ok("Update: ohne Release keine Meldung", Releases.neueste("[]", "A.apk") == null);
+        ok("Update: Versionen zahlenweise", Releases.vergleiche("1.2.0", "1.10.0") < 0 && Releases.vergleiche("1.1.0", "1.1.0") == 0);
         ok("Keine Suche in fremden Netzen", Suche.nachbarn(java.net.InetAddress.getByName("8.8.8.8")).isEmpty());
         s.close(); c.close();
     }

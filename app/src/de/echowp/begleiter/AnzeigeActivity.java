@@ -295,6 +295,7 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
         long j = System.currentTimeMillis();
         boolean dunkel = hellBis <= j;
         hellBis = j + HELL_KURZ;
+        if (ein.gekoppelt()) Updater.pruefen(this, false); // jetzt schaut jemand hin; ein Dialog stört sonst die ruhige Anzeige
         // Der erste Tipp weckt nur auf, der zweite nervt Echo.
         if (!dunkel && zustand.aktuelle(j) == null && ein.gekoppelt()) hinweis("Echo", BLICK[blick++ % BLICK.length], GesichtView.GENERVT, 3500);
         zeigen();
@@ -332,7 +333,7 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
         zeigeDialog(new AlertDialog.Builder(this).setTitle("Echo Begleiter " + SenderActivity.version(this)).setItems(new String[] {
                 "Kopplungscode zeigen", "Nachtuhr automatisch: " + (auto ? "an" : "aus"),
                 "Nacht beginnt um " + uhrzeit(ein.nachtVon()), "Nacht endet um " + uhrzeit(ein.nachtBis()),
-                "Neuen Code erzeugen", "Rolle dieses Handys ändern"}, new DialogInterface.OnClickListener() {
+                "Neuen Code erzeugen", "Nach Updates suchen", "Rolle dieses Handys ändern"}, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int w) {
                         if (w == 0) codeZeigen();
@@ -341,6 +342,7 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
                             nachtSoll = null;
                             mehr();
                         } else if (w == 2 || w == 3) zeitWaehlen(w == 2);
+                        else if (w == 5) Updater.pruefen(AnzeigeActivity.this, true);
                         else sicher(w == 4);
                     }
                 }));

@@ -126,7 +126,14 @@ public class SenderActivity extends Activity {
         TextView v = Ui.text(this, "Version " + version(this), 13, Ui.GRAU);
         v.setGravity(Gravity.CENTER);
         l.addView(v, Ui.breit(this, 12));
+        l.addView(Ui.knopf(this, "Nach Updates suchen", false, new View.OnClickListener() {
+            @Override
+            public void onClick(View k) {
+                Updater.pruefen(SenderActivity.this, true);
+            }
+        }), Ui.breit(this, 12));
         zeigePersonen();
+        if (b == null) Updater.pruefen(this, false);
     }
 
     static String version(Context c) {
