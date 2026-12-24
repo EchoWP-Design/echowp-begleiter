@@ -38,7 +38,7 @@ jobs:
           fi
           app/build.sh
       - name: Beide Rollen im simulierten Android
-        run: mvn -q -f app/test/geraete test
+        run: tool/geraete-test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

@@ -28,7 +28,7 @@ Java ohne Gradle und ohne Bibliotheken, ab Android 8.
 | --- | --- |
 | Logik-Tests | `tool/test.sh` |
 | APK bauen | `ANDROID_JAR=… app/build.sh` |
-| Beide Rollen im simulierten Android | `ANDROID_JAR=… mvn -q -f app/test/geraete test` (nach dem Bauen) |
+| Beide Rollen im simulierten Android | `ANDROID_JAR=… tool/geraete-test.sh` (nach dem Bauen) |
 
 Für eine dauerhaft gleiche Signatur im GitHub-Build die Secrets `ANDROID_KEYSTORE_B64` und `ANDROID_KEYSTORE_PASSWORD` anlegen. Ohne sie ist die gebaute APK nur zum Prüfen da.
 

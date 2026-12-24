@@ -1,5 +1,5 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
-  <!-- Erst app/build.sh laufen lassen, dann: ANDROID_JAR=/pfad/android.jar mvn -q -f app/test/geraete test -->
+  <!-- Erst app/build.sh laufen lassen, dann: tool/geraete-test.sh -->
   <modelVersion>4.0.0</modelVersion>
   <groupId>de.echowp</groupId>
   <artifactId>begleiter-geraetetest</artifactId>
@@ -31,6 +31,11 @@
       <plugin>
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.2.5</version>
+        <configuration>
+          <additionalClasspathElements>
+            <additionalClasspathElement>${project.build.directory}/aar-klassen</additionalClasspathElement>
+          </additionalClasspathElements>
+        </configuration>
       </plugin>
     </plugins>
   </build>

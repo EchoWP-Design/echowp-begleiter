@@ -2,7 +2,7 @@
 
 - Sprache: Deutsch (UI, Texte, Commits). Jan ist kein Entwickler: Anleitungen Schritt für Schritt.
 - Java 8 ohne Gradle, ohne Bibliotheken, ohne Lambdas (dalvik-exchange). Code in `app/src`, Bau mit `app/build.sh`.
-- Logik ohne Android-Klassen (`Schluessel`, `Kanal`, `Nachricht`, `Filter`, `Anzeige`, `Suche`) hat Tests in `tool/test.sh`. Beide Rollen laufen in `app/test/geraete` (Robolectric) und legen Bilder in `target/bild` ab: nach Änderungen ansehen.
+- Logik ohne Android-Klassen (`Schluessel`, `Kanal`, `Nachricht`, `Filter`, `Anzeige`, `Suche`) hat Tests in `tool/test.sh`. Beide Rollen laufen in `tool/geraete-test.sh` (Robolectric, Code in `app/test/geraete`) und legen Bilder in `target/bild` ab: nach Änderungen ansehen.
 - Datenschutz ist Kernversprechen: Inhalte und Namen aus Nachrichten nie speichern, nie ins Protokoll oder Log. Zurückgehaltenes verlässt das Haupthandy nur als Zahl.
 - Ablauf: `MitleserService` → `Filter` → `Sender` (Haupthandy, Client) → `Kanal` → `Empfaenger` (Anzeige, Server) → `Anzeige`/`AnzeigeActivity`. Es geht immer der ganze Stand, nie eine einzelne Änderung.
 - Einbrennschutz am pOLED nicht schwächen: nichts darf dauerhaft hell an derselben Stelle stehen.
