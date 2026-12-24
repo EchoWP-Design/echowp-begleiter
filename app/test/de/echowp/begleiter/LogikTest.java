@@ -1,0 +1,198 @@
+package de.echowp.begleiter;
+
+import java.io.IOException;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+/** Tests der Logik ohne Handy: tool/test.sh */
+public class LogikTest {
+    static int gut, schlecht;
+
+    static void ok(String was, boolean b) {
+        if (b) gut++; else schlecht++;
+        System.out.println((b ? "ok    " : "FAIL  ") + was);
+    }
+
+    static Filter.Roh roh(String key, String paket, String titel, String text) {
+        Filter.Roh r = new Filter.Roh();
+        r.schluessel = key; r.paket = paket; r.app = paket; r.titel = titel; r.text = text; r.zeit = key.hashCode();
+        return r;
+    }
+
+    public static void main(String[] a) throws Exception {
+        code(); filter(); anzeige(); paket(); kanal(); suche();
+        System.out.println(gut + " ok, " + schlecht + " Fehler");
+        System.exit(schlecht == 0 ? 0 : 1);
+    }
+
+    static void code() {
+        String c = Schluessel.neuerCode();
+        ok("Code lesbar und zurück", Schluessel.saeubern(Schluessel.lesbar(c).toLowerCase()).equals(c));
+        ok("Code mit fremdem Zeichen abgelehnt", Schluessel.saeubern("ABCD-EFGH-JKM0").isEmpty());
+        ok("Code zu kurz abgelehnt", Schluessel.saeubern("ABCD").isEmpty());
+        ok("Codes sind verschieden", !c.equals(Schluessel.neuerCode()));
+        ok("Schlüssel wiederholbar, 32 Byte", Arrays.equals(Schluessel.ausCode(c), Schluessel.ausCode(c)) && Schluessel.ausCode(c).length == 32);
+    }
+
+    static void filter() {
+        List<String> p = Arrays.asList("Anna", "Dr. Max Muster");
+        ok("Person trifft mit Emoji", Filter.passt("Anna ❤️", p));
+        ok("Teilwort trifft nicht", !Filter.passt("Johanna", p));
+        ok("Mehrere Wörter, andere Reihenfolge", Filter.passt("Muster, Max (Dr.)", p));
+        ok("Nur ein Wort von mehreren reicht nicht", !Filter.passt("Max", p));
+        ok("Leerer Eintrag trifft nichts", !Filter.passt("Anna", Arrays.asList(" ", "!")));
+
+        Map<String, Integer> regeln = new HashMap<String, Integer>();
+        regeln.put("mail", Filter.ALLES); regeln.put("shop", Filter.NIE);
+        List<Filter.Roh> l = new ArrayList<Filter.Roh>();
+        l.add(roh("1", "chat", "Anna", "Hallo"));
+        l.add(roh("2", "chat", "Bernd", "Hi"));
+        l.add(roh("3", "mail", "Chef", "Termin"));
+        l.add(roh("4", "shop", "Anna", "20 %"));
+        Filter.Roh musik = roh("5", "musik", "Lied", "x"); musik.dauerhaft = true; l.add(musik);
+        Filter.Roh sum = roh("6", "chat", "2 Chats", "3 neue"); sum.zusammenfassung = true; sum.gruppe = "g"; l.add(sum);
+        l.get(0).gruppe = "g";
+        Nachricht.Stand s = Filter.anwenden(l, regeln, p, true);
+        ok("Durch: Anna und Mail", s.nachrichten.size() == 2);
+        ok("Wartet: nur Bernd", s.warten == 1);
+        for (Nachricht n : s.nachrichten) ok("Wichtig nur bei Person: " + n.von, n.wichtig == n.von.equals("Anna"));
+
+        Filter.Roh ruf = roh("7", "telefon", "Unbekannt", "Eingehender Anruf"); ruf.anruf = true; ruf.dauerhaft = true;
+        ok("Anruf kommt durch und ist wichtig", Filter.anwenden(Collections.singletonList(ruf), regeln, p, true).nachrichten.get(0).wichtig);
+        ok("Anrufe abschaltbar", Filter.anwenden(Collections.singletonList(ruf), regeln, p, false).nachrichten.isEmpty());
+
+        Filter.Roh allein = roh("8", "mail", "Post", "neu"); allein.zusammenfassung = true; allein.gruppe = "h";
+        ok("Zusammenfassung ohne Einzelne zählt", Filter.anwenden(Collections.singletonList(allein), regeln, p, true).nachrichten.size() == 1);
+
+        String id1 = Filter.anwenden(Collections.singletonList(roh("9", "mail", "A", "eins")), regeln, p, true).nachrichten.get(0).id;
+        String id2 = Filter.anwenden(Collections.singletonList(roh("9", "mail", "A", "zwei")), regeln, p, true).nachrichten.get(0).id;
+        ok("Neuer Text ist neue Nachricht", !id1.equals(id2));
+
+        List<Filter.Roh> viele = new ArrayList<Filter.Roh>();
+        for (int i = 0; i < 40; i++) viele.add(roh("v" + i, "mail", "N" + i, "t"));
+        s = Filter.anwenden(viele, regeln, p, true);
+        ok("Obergrenze, Rest wartet", s.nachrichten.size() == 30 && s.warten == 10);
+        ok("Neueste zuerst", s.nachrichten.get(0).zeit >= s.nachrichten.get(29).zeit);
+        ok("Kürzen zerreißt kein Emoji", Filter.kurz("abc😀def", 5).equals("abc…"));
+    }
+
+    static Nachricht n(String id, boolean w) {
+        Nachricht n = new Nachricht();
+        n.id = id; n.von = id; n.wichtig = w;
+        return n;
+    }
+
+    static Nachricht.Stand stand(int warten, Nachricht... n) {
+        Nachricht.Stand s = new Nachricht.Stand();
+        s.warten = warten; s.nachrichten.addAll(Arrays.asList(n));
+        return s;
+    }
+
+    static void anzeige() {
+        Anzeige z = new Anzeige();
+        ok("Start: Ruhe", z.zustand(0) == Anzeige.RUHE);
+        ok("Neue Nachricht gemeldet", z.neuerStand(stand(2, n("a", false), n("b", true)), 0));
+        ok("Gleicher Stand ist nicht neu", !z.neuerStand(stand(2, n("a", false), n("b", true)), 0));
+        ok("Wichtige zuerst", z.aktuelle(0).id.equals("b"));
+        z.gelesen("b");
+        ok("Nach Gelesen kommt die nächste", z.aktuelle(0).id.equals("a") && z.warten(0) == 2);
+        z.fokusStarten(0, 25);
+        ok("Fokus hält Normales zurück", z.zustand(1000) == Anzeige.FOKUS && z.warten(1000) == 3);
+        ok("Restzeit", z.fokusRest(1000).equals("24:59"));
+        ok("Im Fokus kommt Wichtiges durch", z.neuerStand(stand(2, n("a", false), n("c", true)), 1000) && z.aktuelle(1000).id.equals("c"));
+        ok("Im Fokus wird Normales nicht gemeldet", !z.neuerStand(stand(2, n("a", false), n("c", true), n("d", false)), 1000));
+        ok("Fokus läuft genau einmal ab", z.fokusAbgelaufen(25 * 60000) && !z.fokusAbgelaufen(25 * 60000));
+        ok("Danach ist Wartendes da", z.offen(25 * 60000) == 3);
+        z.neuerStand(stand(0), 0);
+        z.nacht(true);
+        ok("Nacht", z.zustand(0) == Anzeige.NACHT);
+        ok("Nachts nur Wichtiges", !z.neuerStand(stand(0, n("e", false)), 0) && z.neuerStand(stand(0, n("e", false), n("f", true)), 0));
+        ok("Zeitraum über Mitternacht", Anzeige.imZeitraum(23 * 60, 1320, 360) && Anzeige.imZeitraum(60, 1320, 360) && !Anzeige.imZeitraum(720, 1320, 360));
+        boolean drin = true, bewegt = true;
+        for (long t = 0; t < 2000; t++) {
+            float[] l = Anzeige.lage(t * 60000), m = Anzeige.lage((t + 1) * 60000);
+            drin &= Math.abs(l[0]) <= 1 && Math.abs(l[1]) <= 1;
+            bewegt &= Math.abs(l[0] - m[0]) + Math.abs(l[1] - m[1]) > 0.01;
+        }
+        ok("Wandern bleibt im Rahmen und steht nie still", drin && bewegt);
+    }
+
+    static void paket() throws Exception {
+        Nachricht x = n("x", true); x.text = "Grüße 😀\n\"zwei\""; x.zeit = 1234567890123L; x.app = "Chat";
+        Nachricht.Stand s = Nachricht.auspacken(Nachricht.packen(stand(4, x)));
+        Nachricht y = s.nachrichten.get(0);
+        ok("Ein- und Auspacken", s.warten == 4 && y.text.equals(x.text) && y.zeit == x.zeit && y.wichtig && y.app.equals("Chat"));
+    }
+
+    static void kanal() throws Exception {
+        final byte[] k1 = Schluessel.ausCode("ABCDEFGHJKMN"), k2 = Schluessel.ausCode("ABCDEFGHJKMP");
+        ExecutorService ex = Executors.newCachedThreadPool();
+        final ServerSocket ss = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+        Callable<Kanal> annehmen = new Callable<Kanal>() {
+            @Override public Kanal call() throws Exception {
+                Socket s = ss.accept();
+                try { return Kanal.annehmen(s, k1); } catch (IOException e) { s.close(); throw e; }
+            }
+        };
+        Future<Kanal> f = ex.submit(annehmen);
+        Kanal c = Kanal.verbinden(new Socket(ss.getInetAddress(), ss.getLocalPort()), k1);
+        Kanal d = f.get();
+        for (int i = 0; i < 3; i++) c.senden(Kanal.typ("ping").put("i", i));
+        ok("Kanal: Reihenfolge", d.lesen().getInt("i") == 0 && d.lesen().getInt("i") == 1 && d.lesen().getInt("i") == 2);
+        d.senden(Kanal.typ("ok"));
+        ok("Kanal: Antwort", c.lesen().getString("t").equals("ok"));
+        c.close();
+        boolean zu = false;
+        try { d.lesen(); } catch (IOException e) { zu = true; }
+        ok("Kanal: Abbruch wird bemerkt", zu);
+
+        f = ex.submit(annehmen);
+        boolean falsch = false;
+        try { Kanal.verbinden(new Socket(ss.getInetAddress(), ss.getLocalPort()), k2); } catch (Kanal.FalscherCode e) { falsch = true; }
+        ok("Falscher Code: Haupthandy merkt es", falsch);
+        falsch = false;
+        try { f.get(); } catch (ExecutionException e) { falsch = e.getCause() instanceof Kanal.FalscherCode; }
+        ok("Falscher Code: Anzeige lehnt ab", falsch);
+
+        // Mitschnitt: der Klartext darf nicht über die Leitung gehen
+        final ServerSocket mitte = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+        final java.io.ByteArrayOutputStream band = new java.io.ByteArrayOutputStream();
+        f = ex.submit(annehmen);
+        ex.submit(new Callable<Void>() {
+            @Override public Void call() throws Exception {
+                final Socket x = mitte.accept(), y = new Socket(ss.getInetAddress(), ss.getLocalPort());
+                new Thread() { @Override public void run() { try { int b; while ((b = y.getInputStream().read()) >= 0) x.getOutputStream().write(b); } catch (IOException e) { } } }.start();
+                int b;
+                while ((b = x.getInputStream().read()) >= 0) { band.write(b); y.getOutputStream().write(b); }
+                return null;
+            }
+        });
+        c = Kanal.verbinden(new Socket(mitte.getInetAddress(), mitte.getLocalPort()), k1);
+        c.senden(Kanal.typ("GEHEIMTEXT"));
+        ok("Durch die Mitte lesbar nur am Ziel", f.get().lesen().getString("t").equals("GEHEIMTEXT") && !band.toString("ISO-8859-1").contains("GEHEIM"));
+        ex.shutdownNow();
+    }
+
+    static void suche() throws Exception {
+        final DatagramSocket s = new DatagramSocket(0, InetAddress.getLoopbackAddress());
+        Thread t = new Thread() { @Override public void run() { try { while (true) Suche.antworten(s, "abc"); } catch (IOException e) { } } };
+        t.setDaemon(true); t.start();
+        DatagramSocket c = new DatagramSocket();
+        ok("Suche findet Anzeige", Suche.fragen(c, s.getLocalAddress(), s.getLocalPort(), "abc", 900) != null);
+        ok("Fremde Kennung bleibt ohne Antwort", Suche.fragen(c, s.getLocalAddress(), s.getLocalPort(), "xyz", 300) == null);
+        s.close(); c.close();
+    }
+}
