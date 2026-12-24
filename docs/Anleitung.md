@@ -26,19 +26,19 @@ Google Play Protect sperrt Apps, die Benachrichtigungen lesen, wenn sie aus Brow
 winget install Google.PlatformTools
 ```
 
-6. PowerShell schließen und neu öffnen. POCO per USB anschließen, dann eingeben:
+6. Das neue `adb` merken (andere Programme bringen oft ein altes mit, das die Verbindung stört):
 
 ```
-adb devices
+$neu = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Google.PlatformTools*" -Recurse -Filter adb.exe | Select-Object -First 1).FullName
 ```
 
-7. Am POCO erscheint „USB-Debugging zulassen?“: **Zulassen**. Den Befehl aus Schritt 6 wiederholen. Neben der Gerätenummer muss `device` stehen.
-8. App installieren:
+7. Installation starten. Der Befehl wartet auf das Handy:
 
 ```
-adb install -r "$env:USERPROFILE\Downloads\Echo-Begleiter.apk"
+& $neu wait-for-device install -r "$env:USERPROFILE\Downloads\Echo-Begleiter.apk"
 ```
 
+8. POCO entsperren und per USB anschließen. War es schon angeschlossen, das Kabel kurz abziehen und wieder einstecken. „USB-Debugging zulassen?“ mit **Zulassen** bestätigen.
 9. Fragt das POCO nach, innerhalb von zehn Sekunden **Installieren** antippen. Am PC steht am Ende `Success`.
 10. Danach am POCO **USB-Debugging** und **Über USB installieren** wieder ausschalten.
 
