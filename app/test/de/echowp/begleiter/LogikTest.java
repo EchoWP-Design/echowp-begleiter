@@ -192,7 +192,16 @@ public class LogikTest {
         t.setDaemon(true); t.start();
         DatagramSocket c = new DatagramSocket();
         ok("Suche findet Anzeige", Suche.fragen(c, s.getLocalAddress(), s.getLocalPort(), "abc", 900) != null);
-        ok("Fremde Kennung bleibt ohne Antwort", Suche.fragen(c, s.getLocalAddress(), s.getLocalPort(), "xyz", 300) == null);
+        boolean falsch = false;
+        try { Suche.fragen(c, s.getLocalAddress(), s.getLocalPort(), "xyz", 300); } catch (Kanal.FalscherCode e) { falsch = true; }
+        ok("Tippfehler im Code wird erkannt", falsch);
+        java.net.InetAddress hier = java.net.InetAddress.getByName("127.0.0.1"), leer = java.net.InetAddress.getByName("127.0.0.2");
+        java.net.ServerSocket offen = new java.net.ServerSocket(0, 5, hier);
+        Suche.Quelle q = new Suche.Quelle() { @Override public java.net.Socket neu() { return new java.net.Socket(); } };
+        ok("Anklopfen findet nur die offene Adresse", Suche.anklopfen(java.util.Arrays.asList(leer, hier), offen.getLocalPort(), q, 500).equals(java.util.Arrays.asList(hier)));
+        offen.close();
+        ok("Nachbarn im Heimnetz ohne sich selbst", Suche.nachbarn(java.net.InetAddress.getByName("192.168.178.50")).size() == 253);
+        ok("Keine Suche in fremden Netzen", Suche.nachbarn(java.net.InetAddress.getByName("8.8.8.8")).isEmpty());
         s.close(); c.close();
     }
 }

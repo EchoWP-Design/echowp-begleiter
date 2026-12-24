@@ -416,7 +416,7 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
         if (koppeln) {
             String c = ein.code();
             sage(GesichtView.NORMAL, "Kopplungscode", c.isEmpty() ? "…" : Schluessel.lesbar(c), 28);
-            wer.setText("Code am Haupthandy eingeben");
+            wer.setText("Code am Haupthandy eingeben\nAdresse: " + Empfaenger.eigeneAdresse());
         } else if (hinweisBis > j) {
             sage(hinweisLaune, hinweisWer, hinweisText, 24);
         } else if (n != null) {

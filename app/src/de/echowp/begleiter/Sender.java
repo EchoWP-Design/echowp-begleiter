@@ -37,7 +37,7 @@ final class Sender {
     private final Einstellungen ein;
     private final Object schloss = new Object();
     private Nachricht.Stand stand = new Nachricht.Stand();
-    private boolean neu = true, sofort, neuKoppeln;
+    private boolean neu = true, sofort, neuKoppeln, gruendlich;
     private Network wlan;
     private PowerManager.WakeLock wach;
     private volatile String status = "Startet …";
@@ -114,6 +114,7 @@ final class Sender {
             test = n;
             testBis = SystemClock.elapsedRealtime() + 60000;
             neu = true;
+            gruendlich = true;
             wecken();
         }
     }
@@ -121,7 +122,7 @@ final class Sender {
     /** Vom Wächter und nach Änderungen der Kopplung: gleich melden oder neu verbinden. */
     void anstossen(boolean kopplungNeu) {
         synchronized (schloss) {
-            if (kopplungNeu) neuKoppeln = true;
+            if (kopplungNeu) neuKoppeln = gruendlich = true;
             sofort = true;
             wecken();
         }
@@ -140,6 +141,7 @@ final class Sender {
             try {
                 Network n;
                 byte[] key;
+                boolean alles;
                 synchronized (schloss) {
                     key = ein.rolle() == Einstellungen.HAUPTHANDY ? ein.schluessel() : null;
                     neuKoppeln = false;
@@ -152,9 +154,11 @@ final class Sender {
                     }
                     n = wlan;
                     sofort = false;
+                    alles = gruendlich;
+                    gruendlich = false;
                 }
                 status = "Suche Echo-Anzeige …";
-                k = verbinden(n, key);
+                k = verbinden(n, key, alles);
                 war = true;
                 pause = WARTE_MIN;
                 verbunden = true;
@@ -166,7 +170,7 @@ final class Sender {
             } catch (Kanal.FalscherCode e) {
                 status = "Kopplungscode passt nicht";
             } catch (IOException e) {
-                status = "Echo-Anzeige nicht erreichbar";
+                status = fehler(e);
             } catch (InterruptedException e) {
                 return;
             } catch (RuntimeException e) {
@@ -231,7 +235,18 @@ final class Sender {
         ein.puls(System.currentTimeMillis());
     }
 
-    private Kanal verbinden(Network n, byte[] key) throws IOException {
+    private String fehler(IOException e) {
+        if (String.valueOf(e.getMessage()).contains("EPERM")) return "Ein VPN sperrt das Heimnetz. VPN ausschalten oder Echo Begleiter davon ausnehmen.";
+        Network n;
+        synchronized (schloss) {
+            n = wlan;
+        }
+        LinkAddress a = n == null ? null : adresse(n);
+        return "Echo-Anzeige nicht erreichbar" + (a == null ? "" : "\nDieses Handy: " + a.getAddress().getHostAddress());
+    }
+
+    /** @param alles auch jede Adresse einzeln prüfen; nur auf Wunsch der Person, nicht im Dauerbetrieb */
+    private Kanal verbinden(final Network n, byte[] key, boolean alles) throws IOException, InterruptedException {
         String fest = ein.adresse(), letzte = ein.letzteAdresse();
         if (!fest.isEmpty()) return oeffnen(n, InetAddress.getByName(fest), key);
         if (!letzte.isEmpty()) {
@@ -241,9 +256,33 @@ final class Sender {
                 // Adresse hat sich geändert oder ein anderes Gerät hat sie jetzt: neu suchen
             }
         }
-        InetAddress a = suchen(n, key);
-        if (a == null) throw new IOException("Anzeige nicht gefunden");
-        Kanal k = oeffnen(n, a, key);
+        IOException grund = new IOException("Anzeige nicht gefunden");
+        try {
+            InetAddress a = suchen(n, key);
+            if (a != null) return merken(a, oeffnen(n, a, key));
+        } catch (IOException e) {
+            grund = e;
+        }
+        LinkAddress eigene = adresse(n);
+        if (!alles || eigene == null) throw grund;
+        for (InetAddress a : Suche.anklopfen(Suche.nachbarn(eigene.getAddress()), Kanal.PORT, new Suche.Quelle() {
+            @Override
+            public Socket neu() throws IOException {
+                Socket s = new Socket();
+                n.bindSocket(s);
+                return s;
+            }
+        }, 800)) {
+            try {
+                return merken(a, oeffnen(n, a, key));
+            } catch (IOException e) {
+                grund = e;
+            }
+        }
+        throw grund;
+    }
+
+    private Kanal merken(InetAddress a, Kanal k) {
         ein.letzteAdresse(a.getHostAddress());
         return k;
     }
@@ -258,18 +297,23 @@ final class Sender {
         }
     }
 
-    private InetAddress rundruf(Network n) throws IOException {
+    private LinkAddress adresse(Network n) {
         ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
         LinkProperties l = cm.getLinkProperties(n);
         if (l != null) {
             for (LinkAddress a : l.getLinkAddresses()) {
-                if (!(a.getAddress() instanceof Inet4Address) || a.getPrefixLength() > 30) continue;
-                byte[] b = a.getAddress().getAddress();
-                for (int i = a.getPrefixLength(); i < 32; i++) b[i / 8] |= (byte) (0x80 >> (i % 8));
-                return InetAddress.getByAddress(b);
+                if (a.getAddress() instanceof Inet4Address && a.getPrefixLength() <= 30) return a;
             }
         }
-        return InetAddress.getByName("255.255.255.255");
+        return null;
+    }
+
+    private InetAddress rundruf(Network n) throws IOException {
+        LinkAddress a = adresse(n);
+        if (a == null) return InetAddress.getByName("255.255.255.255");
+        byte[] b = a.getAddress().getAddress();
+        for (int i = a.getPrefixLength(); i < 32; i++) b[i / 8] |= (byte) (0x80 >> (i % 8));
+        return InetAddress.getByAddress(b);
     }
 
     private Kanal oeffnen(Network n, InetAddress a, byte[] key) throws IOException {

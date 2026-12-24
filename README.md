@@ -2,7 +2,7 @@
 
 # Echo Begleiter
 
-**Aktuelle Version: 1.0.1**
+**Aktuelle Version: 1.0.2**
 
 Ein zweites Handy steht auf dem Tisch und zeigt Echo, den orangen Pixel-Roboter. Echo lässt nur wichtige Nachrichten durch, damit das Haupthandy liegen bleibt.
 
@@ -43,5 +43,6 @@ Schrift: Silkscreen (SIL Open Font License, liegt bei).
 
 ## Versionsverlauf
 
+- **1.0.2** (24.12.2026): Adresse steht unter dem Kopplungscode, Tippfehler im Code werden gemeldet, zweite Suche bei WLANs ohne Rundruf.
 - **1.0.1** (24.12.2026): eigene APK für die Echo-Anzeige ohne Benachrichtigungszugriff, Installation am Haupthandy vom PC aus.
 - **1.0.0** (24.12.2026): erste Version.

@@ -283,7 +283,7 @@ public class SenderActivity extends Activity {
     private void codeDialog() {
         LinearLayout l = dialogBereich();
         final EditText code = feld(l, "Code, z. B. ABCD-EFGH-JKMN", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        final EditText adr = feld(l, "Adresse (nur falls die Suche scheitert)", ein.adresse(), InputType.TYPE_CLASS_PHONE);
+        final EditText adr = feld(l, "Adresse, steht unter dem Code (freiwillig)", ein.adresse(), InputType.TYPE_CLASS_PHONE);
         final AlertDialog d = new AlertDialog.Builder(this).setTitle("Mit Echo koppeln").setView(l)
                 .setPositiveButton("Koppeln", null).setNegativeButton("Abbrechen", null).show();
         d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {

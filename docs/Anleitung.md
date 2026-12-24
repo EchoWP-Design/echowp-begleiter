@@ -71,7 +71,7 @@ Updates laufen genauso, ab Schritt 6.
 
 | Anzeige am POCO | Lösung |
 | --- | --- |
-| Echo-Anzeige nicht erreichbar | Ist Echo am Edge 40 offen? Selbes WLAN? Sonst am Edge 40 **Mehr > Kopplungscode zeigen**: Dort steht die Adresse. Am POCO unter **Code eingeben** bzw. **Ändern** in das Feld „Adresse“ eintragen. |
+| Echo-Anzeige nicht erreichbar | Ist Echo am Edge 40 offen? Selbes WLAN? Sonst die Adresse, die am Edge 40 unter dem Code steht (später unter **Mehr > Kopplungscode zeigen**), am POCO unter **Code eingeben** bzw. **Ändern** mit eintragen. Die ersten drei Zahlen müssen bei beiden Handys gleich sein, sonst sind sie in verschiedenen Netzen. |
 | Kopplungscode passt nicht | Code neu eingeben. |
 | Echo-Anzeige nicht erreichbar, VPN ist an | VPN am POCO testweise ausschalten. Manche VPN-Apps sperren den Zugriff auf das Heimnetz. |
 | Kein WLAN | WLAN am POCO einschalten. |
