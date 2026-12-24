@@ -45,4 +45,5 @@ jobs:
           name: Echo-Begleiter
           path: |
             app/build/Echo-Begleiter.apk
+            app/build/Echo-Anzeige.apk
             app/test/geraete/target/bild/

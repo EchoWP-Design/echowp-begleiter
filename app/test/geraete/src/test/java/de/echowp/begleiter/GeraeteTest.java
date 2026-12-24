@@ -108,6 +108,15 @@ public class GeraeteTest {
         bild(Robolectric.buildActivity(StartActivity.class).setup().get(), "start");
     }
 
+    /** Echo-Anzeige.apk: ohne Mitleser geht es ohne Rollenwahl gleich zur Anzeige. */
+    @Test public void nurAnzeige() {
+        Context c = RuntimeEnvironment.getApplication();
+        shadowOf(c.getPackageManager()).removeService(MitleserService.name(c));
+        StartActivity a = Robolectric.buildActivity(StartActivity.class).setup().get();
+        assertEquals(AnzeigeActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        assertEquals(Einstellungen.ANZEIGE, new Einstellungen(c).rolle());
+    }
+
     static Notification.Builder nb(Context c, String t, String x) { return new Notification.Builder(c, "x").setSmallIcon(1).setContentTitle(t).setContentText(x); }
     static StatusBarNotification sbn(String p, int id, Notification n) { return new StatusBarNotification(p, p, id, null, 1000 + id, 0, 0, n, android.os.Process.myUserHandle(), System.currentTimeMillis()); }
 

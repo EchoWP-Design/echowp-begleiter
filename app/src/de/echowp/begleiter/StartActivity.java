@@ -12,6 +12,10 @@ public class StartActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         int r = new Einstellungen(this).rolle();
+        if (r == Einstellungen.KEINE && !kannMitlesen()) {
+            r = Einstellungen.ANZEIGE;
+            new Einstellungen(this).rolle(r);
+        }
         if (r != Einstellungen.KEINE) {
             weiter(r);
             return;
@@ -23,6 +27,16 @@ public class StartActivity extends Activity {
         rolle(l, "Hier kommen Nachrichten an", "Dieses Handy bleibt liegen. Es liest die Benachrichtigungen, filtert sie und schickt nur Wichtiges an Echo.",
                 "Als Haupthandy nutzen", Einstellungen.HAUPTHANDY);
         Ui.hinweis(l, "Beide Handys müssen im selben WLAN sein. Nachrichten gehen verschlüsselt und direkt von Handy zu Handy, ohne Cloud, und werden nirgends gespeichert.");
+    }
+
+    /** Echo-Anzeige.apk hat keinen Benachrichtigungszugriff und damit nur eine Rolle. */
+    private boolean kannMitlesen() {
+        try {
+            getPackageManager().getServiceInfo(MitleserService.name(this), 0);
+            return true;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     private void rolle(LinearLayout l, String titel, String text, String knopf, final int rolle) {

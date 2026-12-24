@@ -2,7 +2,7 @@
 
 # Echo Begleiter
 
-**Aktuelle Version: 1.0.0**
+**Aktuelle Version: 1.0.1**
 
 Ein zweites Handy steht auf dem Tisch und zeigt Echo, den orangen Pixel-Roboter. Echo lässt nur wichtige Nachrichten durch, damit das Haupthandy liegen bleibt.
 
@@ -12,6 +12,13 @@ Ein zweites Handy steht auf dem Tisch und zeigt Echo, den orangen Pixel-Roboter.
 - **Privat:** direkt von Handy zu Handy im WLAN, verschlüsselt (AES-256), ohne Cloud. Inhalte werden nie gespeichert oder protokolliert. Zurückgehaltene Nachrichten verlassen das Haupthandy nicht, nur ihre Anzahl.
 
 Einrichtung Schritt für Schritt: [docs/Anleitung.md](docs/Anleitung.md)
+
+## Zwei APKs
+
+| Datei | Für | Installation |
+| --- | --- | --- |
+| `Echo-Anzeige.apk` | Echo-Anzeige | direkt am Handy |
+| `Echo-Begleiter.apk` | Haupthandy (kann beide Rollen) | vom PC aus per USB, weil Google Play Protect Apps mit Benachrichtigungszugriff aus Browser und Dateimanager [immer sperrt](https://developers.google.com/android/play-protect/warning-dev-guidance#app-blocked) |
 
 ## Grenzen
 
@@ -36,4 +43,5 @@ Schrift: Silkscreen (SIL Open Font License, liegt bei).
 
 ## Versionsverlauf
 
+- **1.0.1** (24.12.2026): eigene APK für die Echo-Anzeige ohne Benachrichtigungszugriff, Installation am Haupthandy vom PC aus.
 - **1.0.0** (24.12.2026): erste Version.

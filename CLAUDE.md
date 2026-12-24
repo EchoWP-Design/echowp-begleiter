@@ -7,6 +7,7 @@
 - Ablauf: `MitleserService` → `Filter` → `Sender` (Haupthandy, Client) → `Kanal` → `Empfaenger` (Anzeige, Server) → `Anzeige`/`AnzeigeActivity`. Es geht immer der ganze Stand, nie eine einzelne Änderung.
 - Einbrennschutz am pOLED nicht schwächen: nichts darf dauerhaft hell an derselben Stelle stehen.
 - targetSdk 34 bewusst: ab 37 braucht der WLAN-Zugriff die Berechtigung `ACCESS_LOCAL_NETWORK`.
+- Zwei APKs aus einem Code: Im Manifest steht alles fürs Haupthandy zwischen HAUPTHANDY-Marken und fehlt in `Echo-Anzeige.apk`. Grund: Play Protect sperrt APKs mit Benachrichtigungszugriff aus Browser/Dateimanager; am Haupthandy per `adb install`.
 - Repo ist öffentlich: Schlüssel und Passwörter nie einchecken. Signatur über GitHub-Secrets.
 - Neue Version: `app/version.txt` (VERSION_CODE nie senken), **Aktuelle Version** und Versionsverlauf in der README.
 - Corporate Design: Skill `echowp-corporate-design`. Echo selbst bleibt orange (#D97757).

@@ -1,25 +1,55 @@
 # Echo Begleiter einrichten
 
-Dauer etwa zehn Minuten. Beide Handys müssen im selben WLAN sein (nicht im Gastnetz). Auf beiden wird dieselbe Datei `Echo-Begleiter.apk` installiert.
+Dauer etwa 20 Minuten. Beide Handys müssen im selben WLAN sein (nicht im Gastnetz). Das Edge 40 bekommt `Echo-Anzeige.apk`, das POCO bekommt `Echo-Begleiter.apk`.
 
-## 1. App installieren (auf beiden Handys)
+## 1. Motorola Edge 40: Hier wohnt Echo
 
-1. `Echo-Begleiter.apk` auf das Handy laden und antippen.
-2. Fragt Android nach „Unbekannte Apps installieren“: für den Browser oder Dateimanager erlauben, zurück und installieren.
-3. Warnt Play Protect: **Trotzdem installieren**.
+1. `Echo-Anzeige.apk` auf das Handy laden, antippen und installieren. „Unbekannte Apps“ dafür erlauben.
+2. App öffnen. Echo zeigt einen Code mit zwölf Zeichen. Handy so liegen lassen.
 
-## 2. Motorola Edge 40: Hier wohnt Echo
+## 2. POCO F9 Ultra: App vom PC aus installieren
 
-1. App öffnen, **Als Echo-Anzeige nutzen** antippen.
-2. Echo zeigt einen Code mit zwölf Zeichen. Handy so liegen lassen.
+Google Play Protect sperrt Apps, die Benachrichtigungen lesen, wenn sie aus Browser oder Dateimanager kommen. Vom PC aus per USB-Kabel geht es, und Play Protect bleibt dabei eingeschaltet.
 
-## 3. POCO F9 Ultra: Hier kommen Nachrichten an
+**Am POCO**
+
+1. **Einstellungen > Über das Telefon**: siebenmal auf **OS-Version** tippen.
+2. **Einstellungen > Weitere Einstellungen > Entwickleroptionen**: **USB-Debugging** einschalten.
+3. Dort auch **Über USB installieren** einschalten. Xiaomi verlangt dafür eine SIM-Karte und die Anmeldung im Mi-Konto. Klappt der Schalter nicht, VPN kurz ausschalten und noch einmal versuchen.
+
+**Am PC**
+
+4. `Echo-Begleiter.apk` in den Ordner **Downloads** laden.
+5. PowerShell öffnen (Windows-Taste, „PowerShell“ tippen, Enter) und eingeben:
+
+```
+winget install Google.PlatformTools
+```
+
+6. PowerShell schließen und neu öffnen. POCO per USB anschließen, dann eingeben:
+
+```
+adb devices
+```
+
+7. Am POCO erscheint „USB-Debugging zulassen?“: **Zulassen**. Den Befehl aus Schritt 6 wiederholen. Neben der Gerätenummer muss `device` stehen.
+8. App installieren:
+
+```
+adb install -r "$env:USERPROFILE\Downloads\Echo-Begleiter.apk"
+```
+
+9. Fragt das POCO nach, innerhalb von zehn Sekunden **Installieren** antippen. Am PC steht am Ende `Success`.
+10. Danach am POCO **USB-Debugging** und **Über USB installieren** wieder ausschalten.
+
+Updates laufen genauso, ab Schritt 6.
+
+## 3. POCO F9 Ultra: einrichten
 
 1. App öffnen, **Als Haupthandy nutzen** antippen.
 2. **Code eingeben** antippen, den Code vom Edge 40 abtippen, **Koppeln**. Nach einigen Sekunden steht oben **Verbunden**.
 3. **Testnachricht an Echo** antippen. Echo zeigt sie sofort.
 4. **Zugriff öffnen** antippen und „Echo Begleiter“ einschalten.
-   Ist der Schalter grau: zurück in die App, **App-Infos öffnen**, oben rechts auf die drei Punkte, **Eingeschränkte Einstellungen zulassen**, danach noch einmal.
 5. **Freigeben** bei „Akku ohne Beschränkung“ antippen und bestätigen.
 6. **Autostart öffnen** antippen und „Echo Begleiter“ einschalten.
 7. **Erlauben** bei „Eigene Mitteilung“ antippen.
@@ -43,4 +73,5 @@ Dauer etwa zehn Minuten. Beide Handys müssen im selben WLAN sein (nicht im Gast
 | --- | --- |
 | Echo-Anzeige nicht erreichbar | Ist Echo am Edge 40 offen? Selbes WLAN? Sonst am Edge 40 **Mehr > Kopplungscode zeigen**: Dort steht die Adresse. Am POCO unter **Code eingeben** bzw. **Ändern** in das Feld „Adresse“ eintragen. |
 | Kopplungscode passt nicht | Code neu eingeben. |
+| Echo-Anzeige nicht erreichbar, VPN ist an | VPN am POCO testweise ausschalten. Manche VPN-Apps sperren den Zugriff auf das Heimnetz. |
 | Kein WLAN | WLAN am POCO einschalten. |
