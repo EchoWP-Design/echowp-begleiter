@@ -2,10 +2,11 @@
 
 - Sprache: Deutsch (UI, Texte, Commits). Jan ist kein Entwickler: Anleitungen Schritt für Schritt.
 - Java 8 ohne Gradle, ohne Bibliotheken, ohne Lambdas (dalvik-exchange). Code in `app/src`, Bau mit `app/build.sh`.
-- Logik ohne Android-Klassen (`Schluessel`, `Kanal`, `Nachricht`, `Filter`, `Anzeige`, `Suche`) hat Tests in `tool/test.sh`. Beide Rollen laufen in `tool/geraete-test.sh` (Robolectric, Code in `app/test/geraete`) und legen Bilder in `target/bild` ab: nach Änderungen ansehen.
+- Logik ohne Android-Klassen (`Schluessel`, `Kanal`, `Nachricht`, `Filter`, `Anzeige`, `Suche`, `Netz`, `Releases`) hat Tests in `tool/test.sh`. Beide Rollen laufen in `tool/geraete-test.sh` (Robolectric, Code in `app/test/geraete`) und legen Bilder in `target/bild` ab: nach Änderungen ansehen.
 - Datenschutz ist Kernversprechen: Inhalte und Namen aus Nachrichten nie speichern, nie ins Protokoll oder Log. Zurückgehaltenes verlässt das Haupthandy nur als Zahl.
 - Ablauf: `MitleserService` → `Filter` → `Sender` (Haupthandy, Client) → `Kanal` → `Empfaenger` (Anzeige, Server) → `Anzeige`/`AnzeigeActivity`. Es geht immer der ganze Stand, nie eine einzelne Änderung.
 - Einbrennschutz am pOLED nicht schwächen: nichts darf dauerhaft hell an derselben Stelle stehen.
+- Wege des Senders (`Sender.wege`): erst WLAN (an das `Network` gebunden), dann der eigene Hotspot des Haupthandys (nur Schnittstelle, kein `Network`).
 - targetSdk 34 bewusst: ab 37 braucht der WLAN-Zugriff die Berechtigung `ACCESS_LOCAL_NETWORK`.
 - Zwei APKs aus einem Code: Im Manifest steht alles fürs Haupthandy zwischen HAUPTHANDY-Marken und fehlt in `Echo-Anzeige.apk`. Grund: Play Protect sperrt APKs mit Benachrichtigungszugriff aus Browser/Dateimanager; am Haupthandy per `adb install`.
 - Repo ist öffentlich: Schlüssel und Passwörter nie einchecken. Signatur über GitHub-Secrets.
