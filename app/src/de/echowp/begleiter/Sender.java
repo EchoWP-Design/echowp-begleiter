@@ -21,12 +21,14 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
 
 /**
  * Haupthandy: hält die Verbindung zur Echo-Anzeige und schickt bei jeder Änderung den ganzen Stand.
@@ -34,6 +36,8 @@ import java.util.Set;
  */
 final class Sender {
     private static final long PING = 60000, WARTE_MIN = 2000, WARTE_MAX = 300000;
+    /** NetworkCapabilities.NET_CAPABILITY_LOCAL_NETWORK, erst ab Android 15 */
+    private static final int LOKALES_NETZ = 36;
     private static Sender eins;
 
     static synchronized Sender starten(Context c) {
@@ -50,6 +54,8 @@ final class Sender {
     private Nachricht.Stand stand = new Nachricht.Stand();
     private boolean neu = true, sofort, neuKoppeln, gruendlich;
     private Network wlan;
+    private Kanal gast;
+    private Weg gastWeg;
     private PowerManager.WakeLock wach;
     private volatile String status = "Startet …";
     private volatile boolean verbunden;
@@ -111,6 +117,76 @@ final class Sender {
         };
         t.setDaemon(true);
         t.start();
+        Thread h = new Thread("echo-rueckweg") {
+            @Override
+            public void run() {
+                horchen();
+            }
+        };
+        h.setDaemon(true);
+        h.start();
+    }
+
+    /**
+     * Rückweg: Im Hotspot des Haupthandys kennt die Anzeige dessen Adresse (es ist ihr Router) und ruft selbst an.
+     * Das klappt auch dann, wenn dieses Handy seinen Hotspot nicht erkennt oder ein VPN ausgehende Verbindungen umleitet.
+     */
+    private void horchen() {
+        final Semaphore plaetze = new Semaphore(4);
+        while (true) {
+            try (ServerSocket s = new ServerSocket()) {
+                s.setReuseAddress(true);
+                s.bind(new InetSocketAddress(InetAddress.getByName("0.0.0.0"), Kanal.PORT_RUECK));
+                while (true) {
+                    final Socket k = s.accept();
+                    if (!k.getInetAddress().isSiteLocalAddress() || !plaetze.tryAcquire()) {
+                        k.close();
+                        continue;
+                    }
+                    wach.acquire(20000);
+                    Thread t = new Thread("echo-gast") {
+                        @Override
+                        public void run() {
+                            try {
+                                empfangen(k);
+                            } finally {
+                                plaetze.release();
+                            }
+                        }
+                    };
+                    t.setDaemon(true);
+                    t.start();
+                }
+            } catch (IOException e) {
+                SystemClock.sleep(30000);
+            }
+        }
+    }
+
+    private void empfangen(Socket s) {
+        try {
+            byte[] key = ein.rolle() == Einstellungen.HAUPTHANDY ? ein.schluessel() : null;
+            if (key == null) {
+                s.close();
+                return;
+            }
+            Kanal k = Kanal.annehmen(s, key, true);
+            Weg weg = new Weg(null, s.getLocalAddress(), 0);
+            for (Weg w : wege()) if (s.getLocalAddress().equals(w.eigene)) weg = w;
+            synchronized (schloss) {
+                if (gast != null) gast.close();
+                gast = k;
+                gastWeg = weg;
+                sofort = true;
+                wecken();
+            }
+        } catch (IOException | RuntimeException e) {
+            try {
+                s.close();
+            } catch (IOException ignored) {
+                // schon zu
+            }
+        }
     }
 
     String status() { return status; }
@@ -162,6 +238,7 @@ final class Sender {
         while (true) {
             Kanal k = null;
             boolean war = false;
+            Weg weg = null;
             try {
                 List<Weg> wege = wege();
                 byte[] key;
@@ -169,7 +246,11 @@ final class Sender {
                 synchronized (schloss) {
                     key = ein.rolle() == Einstellungen.HAUPTHANDY ? ein.schluessel() : null;
                     neuKoppeln = false;
-                    if (key == null || wege.isEmpty()) {
+                    if (key != null && gast != null) {
+                        k = gast;
+                        weg = gastWeg;
+                        gast = null;
+                    } else if (key == null || wege.isEmpty()) {
                         status = key == null ? "Noch nicht gekoppelt" : "Kein WLAN und kein Hotspot";
                         if (!sofort) schloss.wait(PING);
                         sofort = false;
@@ -180,10 +261,9 @@ final class Sender {
                     alles = gruendlich;
                     gruendlich = false;
                 }
-                status = "Suche Echo-Anzeige …";
-                Weg weg = null;
+                if (k == null) status = "Suche Echo-Anzeige …";
                 IOException grund = null;
-                for (Weg w : wege) {
+                for (Weg w : k == null ? wege : Collections.<Weg>emptyList()) {
                     try {
                         k = verbinden(w, key, alles);
                         weg = w;
@@ -192,7 +272,14 @@ final class Sender {
                         if (!(grund instanceof Kanal.FalscherCode)) grund = e;
                     }
                 }
-                if (k == null) throw grund;
+                if (k == null) {
+                    synchronized (schloss) {
+                        if (gast == null) throw grund;
+                        k = gast;
+                        weg = gastWeg;
+                        gast = null;
+                    }
+                }
                 war = true;
                 pause = WARTE_MIN;
                 verbunden = true;
@@ -233,6 +320,7 @@ final class Sender {
         boolean erst = true;
         while (true) {
             Nachricht.Stand s = null;
+            Kanal ueberzaehlig;
             synchronized (schloss) {
                 if (!erst && !neu && !sofort) schloss.wait(test == null ? PING : 5000);
                 if (neuKoppeln || (w.netz != null && !w.netz.equals(wlan))) return;
@@ -249,6 +337,7 @@ final class Sender {
                 neu = false;
                 sofort = false;
                 erst = false;
+                ueberzaehlig = gast;
             }
             try {
                 k.senden(s == null ? Kanal.typ("ping") : Nachricht.packen(s));
@@ -260,6 +349,13 @@ final class Sender {
                     neu = true;
                 }
                 throw e;
+            }
+            // Die bestehende Verbindung hat gerade geantwortet, ein zweiter Anruf ist überflüssig. Sonst übernimmt ihn die Schleife.
+            synchronized (schloss) {
+                if (ueberzaehlig != null && gast == ueberzaehlig) {
+                    gast.close();
+                    gast = null;
+                }
             }
             pulsen();
         }
@@ -315,6 +411,9 @@ final class Sender {
         try {
             Set<String> vergeben = new HashSet<String>();
             for (Network x : cm.getAllNetworks()) {
+                NetworkCapabilities f = cm.getNetworkCapabilities(x);
+                // Neuere Android-Versionen führen auch den eigenen Hotspot als Netz auf. Der soll gerade dabei sein.
+                if (Build.VERSION.SDK_INT >= 35 && f != null && f.hasCapability(LOKALES_NETZ)) continue;
                 LinkProperties p = cm.getLinkProperties(x);
                 if (p != null && p.getInterfaceName() != null) vergeben.add(p.getInterfaceName());
             }

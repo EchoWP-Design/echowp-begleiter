@@ -23,8 +23,11 @@ final class Netz {
         return InetAddress.getByAddress(b);
     }
 
-    /** Namen, die Android für den Hotspot vergibt. Mobilfunk, VPN und USB heißen anders (rmnet, tun, rndis). */
+    /**
+     * Kann diese Schnittstelle der eigene Hotspot sein? Jeder Hersteller nennt ihn anders (wlan1, ap0, swlan0, ap_br_wlan2 …),
+     * deshalb wird nur ausgeschlossen, was sicher keiner ist: Mobilfunk, VPN, USB, Bluetooth und Interna.
+     */
     static boolean hotspotName(String n) {
-        return n.matches("(wlan|swlan|wlan_ap|ap|softap|wifi_br|ap_br_wlan|ap_br_swlan)\\d*");
+        return !n.matches("(lo|dummy|rmnet|r_rmnet|rev_rmnet|ccmni|cc2mni|pdp|seth|v4-|clat|tun|tap|ppp|ipsec|wg|rndis|usb|ncm|bt-|p2p|aware|ifb|sit|gre|ip6).*");
     }
 }

@@ -73,7 +73,7 @@ Spätere Updates: siehe [Updates](#updates).
 2. Das Edge 40 mit diesem WLAN verbinden. Beim nächsten Mal verbindet es sich von selbst.
 3. Echo am Edge 40 öffnen. Nach spätestens einer Minute steht am POCO **Verbunden (Hotspot)**. Schneller geht es mit **Testnachricht an Echo**.
 
-Die Kopplung bleibt dieselbe, ein neuer Code ist nicht nötig. Klappt es nicht, das VPN am POCO testweise ausschalten. Andere Geräte im Hotspot verbrauchen dein Datenvolumen, Echo selbst fast nichts.
+Die Kopplung bleibt dieselbe, ein neuer Code ist nicht nötig. Ab Version 1.2.1 ruft Echo im Hotspot zusätzlich selbst beim POCO an; dafür brauchen **beide** Handys diese Version. Klappt es trotzdem nicht, das VPN am POCO testweise ausschalten. Andere Geräte im Hotspot verbrauchen dein Datenvolumen, Echo selbst fast nichts.
 
 ## Updates
 

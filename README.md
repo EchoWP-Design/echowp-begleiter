@@ -2,7 +2,7 @@
 
 # Echo Begleiter
 
-**Aktuelle Version: 1.2.0**
+**Aktuelle Version: 1.2.1**
 
 Ein zweites Handy steht auf dem Tisch und zeigt Echo, den orangen Pixel-Roboter. Echo lässt nur wichtige Nachrichten durch, damit das Haupthandy liegen bleibt.
 
@@ -43,6 +43,7 @@ Schrift: Silkscreen (SIL Open Font License, liegt bei).
 
 ## Versionsverlauf
 
+- **1.2.1** (25.12.2026): Im Hotspot des Haupthandys ruft Echo zusätzlich selbst dort an; der Hotspot wird auch unter ungewohnten Gerätenamen erkannt. Beide Handys brauchen dieses Update.
 - **1.2.0** (25.12.2026): Unterwegs reicht der Hotspot des Haupthandys. Eine fest eingetragene Adresse gilt nur noch in ihrem Netz; hat der Router eine neue vergeben, sucht die App selbst.
 - **1.1.0** (24.12.2026): Update-Hinweis in beiden Apps. Adresse steht unter dem Kopplungscode, Tippfehler im Code werden gemeldet, zweite Suche bei WLANs ohne Rundruf.
 - **1.0.1** (24.12.2026): eigene APK für die Echo-Anzeige ohne Benachrichtigungszugriff, Installation am Haupthandy vom PC aus.
