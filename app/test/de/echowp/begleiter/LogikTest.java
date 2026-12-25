@@ -201,6 +201,12 @@ public class LogikTest {
         ok("Anklopfen findet nur die offene Adresse", Suche.anklopfen(java.util.Arrays.asList(leer, hier), offen.getLocalPort(), q, 500).equals(java.util.Arrays.asList(hier)));
         offen.close();
         ok("Nachbarn im Heimnetz ohne sich selbst", Suche.nachbarn(java.net.InetAddress.getByName("192.168.178.50")).size() == 253);
+        java.net.InetAddress heim = java.net.InetAddress.getByName("192.168.178.50"), spot = java.net.InetAddress.getByName("10.20.30.1");
+        ok("Netz: gleiches Teilnetz", Netz.gleiches(heim, java.net.InetAddress.getByName("192.168.178.20"), 24));
+        ok("Netz: anderes Teilnetz", !Netz.gleiches(heim, java.net.InetAddress.getByName("192.168.179.50"), 24) && !Netz.gleiches(heim, spot, 24));
+        ok("Netz: Rundruf", Netz.rundruf(spot, 24).getHostAddress().equals("10.20.30.255") && Netz.rundruf(heim, 22).getHostAddress().equals("192.168.179.255"));
+        ok("Netz: Hotspot-Namen", Netz.hotspotName("wlan1") && Netz.hotspotName("ap0") && Netz.hotspotName("swlan0"));
+        ok("Netz: Mobilfunk, VPN und USB sind kein Hotspot", !Netz.hotspotName("rmnet_data0") && !Netz.hotspotName("tun0") && !Netz.hotspotName("rndis0") && !Netz.hotspotName("lo") && !Netz.hotspotName("p2p0"));
         String r = "[{'tag_name':'v1.9.0','assets':[{'name':'A.apk','browser_download_url':'https://github.com/x/A9'}]},"
                 + "{'tag_name':'v1.10.0','assets':[{'name':'A.apk','browser_download_url':'https://github.com/x/A10'}]},"
                 + "{'tag_name':'v2.0.0','draft':true,'assets':[{'name':'A.apk','browser_download_url':'https://github.com/x/A20'}]},"

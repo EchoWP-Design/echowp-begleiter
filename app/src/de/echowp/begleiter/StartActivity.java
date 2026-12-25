@@ -27,7 +27,7 @@ public class StartActivity extends Activity {
                 "Als Echo-Anzeige nutzen", Einstellungen.ANZEIGE);
         rolle(l, "Hier kommen Nachrichten an", "Dieses Handy bleibt liegen. Es liest die Benachrichtigungen, filtert sie und schickt nur Wichtiges an Echo.",
                 "Als Haupthandy nutzen", Einstellungen.HAUPTHANDY);
-        Ui.hinweis(l, "Beide Handys müssen im selben WLAN sein. Nachrichten gehen verschlüsselt und direkt von Handy zu Handy, ohne Cloud, und werden nirgends gespeichert.");
+        Ui.hinweis(l, "Beide Handys müssen im selben WLAN sein. Unterwegs geht auch der Hotspot des Haupthandys. Nachrichten gehen verschlüsselt und direkt von Handy zu Handy, ohne Cloud, und werden nirgends gespeichert.");
     }
 
     private void rolle(LinearLayout l, String titel, String text, String knopf, final int rolle) {

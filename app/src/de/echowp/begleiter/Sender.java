@@ -1,12 +1,16 @@
 package de.echowp.begleiter;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.net.ConnectivityManager;
 import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
+import android.os.Build;
 import android.os.PowerManager;
 import android.os.SystemClock;
 
@@ -15,7 +19,14 @@ import java.net.DatagramSocket;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
 import java.net.Socket;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Haupthandy: hält die Verbindung zur Echo-Anzeige und schickt bei jeder Änderung den ganzen Stand.
@@ -79,6 +90,19 @@ final class Sender {
                 }
             }
         });
+        // Nur ein Anstoß: Ob der Hotspot wirklich läuft, prüft wege(). Ohne diese Nachricht dauert es bis zu einer Minute.
+        BroadcastReceiver hotspot = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context x, Intent i) {
+                synchronized (schloss) {
+                    sofort = true;
+                    schloss.notifyAll();
+                }
+            }
+        };
+        IntentFilter f = new IntentFilter("android.net.wifi.WIFI_AP_STATE_CHANGED");
+        if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(hotspot, f, Context.RECEIVER_EXPORTED);
+        else ctx.registerReceiver(hotspot, f);
         Thread t = new Thread("echo-sender") {
             @Override
             public void run() {
@@ -139,38 +163,48 @@ final class Sender {
             Kanal k = null;
             boolean war = false;
             try {
-                Network n;
+                List<Weg> wege = wege();
                 byte[] key;
                 boolean alles;
                 synchronized (schloss) {
                     key = ein.rolle() == Einstellungen.HAUPTHANDY ? ein.schluessel() : null;
                     neuKoppeln = false;
-                    if (key == null || wlan == null) {
-                        status = key == null ? "Noch nicht gekoppelt" : "Kein WLAN";
+                    if (key == null || wege.isEmpty()) {
+                        status = key == null ? "Noch nicht gekoppelt" : "Kein WLAN und kein Hotspot";
+                        if (!sofort) schloss.wait(PING);
                         sofort = false;
-                        schloss.wait(PING);
                         pulsen();
                         continue;
                     }
-                    n = wlan;
                     sofort = false;
                     alles = gruendlich;
                     gruendlich = false;
                 }
                 status = "Suche Echo-Anzeige …";
-                k = verbinden(n, key, alles);
+                Weg weg = null;
+                IOException grund = null;
+                for (Weg w : wege) {
+                    try {
+                        k = verbinden(w, key, alles);
+                        weg = w;
+                        break;
+                    } catch (IOException e) {
+                        if (!(grund instanceof Kanal.FalscherCode)) grund = e;
+                    }
+                }
+                if (k == null) throw grund;
                 war = true;
                 pause = WARTE_MIN;
                 verbunden = true;
-                status = "Verbunden";
+                status = weg.netz == null ? "Verbunden (Hotspot)" : "Verbunden";
                 ein.gekoppelt(true);
                 Protokoll.schreiben(ctx, "Mit Anzeige verbunden");
                 k.wartezeit(10000);
-                halten(k, n);
+                halten(k, weg);
             } catch (Kanal.FalscherCode e) {
                 status = "Kopplungscode passt nicht";
             } catch (IOException e) {
-                status = fehler(e);
+                status = fehler(e, wege());
             } catch (InterruptedException e) {
                 return;
             } catch (RuntimeException e) {
@@ -195,13 +229,13 @@ final class Sender {
         }
     }
 
-    private void halten(Kanal k, Network n) throws IOException, InterruptedException {
+    private void halten(Kanal k, Weg w) throws IOException, InterruptedException {
         boolean erst = true;
         while (true) {
             Nachricht.Stand s = null;
             synchronized (schloss) {
                 if (!erst && !neu && !sofort) schloss.wait(test == null ? PING : 5000);
-                if (neuKoppeln || !n.equals(wlan)) return;
+                if (neuKoppeln || (w.netz != null && !w.netz.equals(wlan))) return;
                 if (test != null && SystemClock.elapsedRealtime() > testBis) {
                     test = null;
                     neu = true;
@@ -235,71 +269,70 @@ final class Sender {
         ein.puls(System.currentTimeMillis());
     }
 
-    private String fehler(IOException e) {
-        if (String.valueOf(e.getMessage()).contains("EPERM")) return "Ein VPN sperrt das Heimnetz. VPN ausschalten oder Echo Begleiter davon ausnehmen.";
+    /** Ein Netz, in dem die Anzeige sein kann: das WLAN (gebunden) oder der eigene Hotspot (netz == null). */
+    private static final class Weg implements Suche.Quelle {
+        final Network netz;
+        final InetAddress eigene;
+        final int praefix;
+
+        Weg(Network netz, InetAddress eigene, int praefix) {
+            this.netz = netz;
+            this.eigene = eigene;
+            this.praefix = praefix;
+        }
+
+        @Override
+        public Socket neu() throws IOException {
+            Socket s = new Socket();
+            try {
+                if (netz != null) netz.bindSocket(s);
+                else s.bind(new InetSocketAddress(eigene, 0));
+                return s;
+            } catch (IOException e) {
+                s.close();
+                throw e;
+            }
+        }
+
+        /** Im Zweifel ja: Ohne eigene Adresse lässt es sich nicht prüfen. */
+        boolean passt(InetAddress a) {
+            return eigene == null || Netz.gleiches(a, eigene, praefix);
+        }
+    }
+
+    /** WLAN zuerst, danach der eigene Hotspot. Für ihn gibt es in Android kein Network, nur die Schnittstelle. */
+    private List<Weg> wege() {
+        List<Weg> l = new ArrayList<Weg>();
         Network n;
         synchronized (schloss) {
             n = wlan;
         }
-        LinkAddress a = n == null ? null : adresse(n);
-        return "Echo-Anzeige nicht erreichbar" + (a == null ? "" : "\nDieses Handy: " + a.getAddress().getHostAddress());
-    }
-
-    /** @param alles auch jede Adresse einzeln prüfen; nur auf Wunsch der Person, nicht im Dauerbetrieb */
-    private Kanal verbinden(final Network n, byte[] key, boolean alles) throws IOException, InterruptedException {
-        String fest = ein.adresse(), letzte = ein.letzteAdresse();
-        if (!fest.isEmpty()) return oeffnen(n, InetAddress.getByName(fest), key);
-        if (!letzte.isEmpty()) {
-            try {
-                return oeffnen(n, InetAddress.getByName(letzte), key);
-            } catch (IOException e) {
-                // Adresse hat sich geändert oder ein anderes Gerät hat sie jetzt: neu suchen
-            }
-        }
-        IOException grund = new IOException("Anzeige nicht gefunden");
-        try {
-            InetAddress a = suchen(n, key);
-            if (a != null) return merken(a, oeffnen(n, a, key));
-        } catch (IOException e) {
-            grund = e;
-        }
-        LinkAddress eigene = adresse(n);
-        if (!alles || eigene == null) throw grund;
-        for (InetAddress a : Suche.anklopfen(Suche.nachbarn(eigene.getAddress()), Kanal.PORT, new Suche.Quelle() {
-            @Override
-            public Socket neu() throws IOException {
-                Socket s = new Socket();
-                n.bindSocket(s);
-                return s;
-            }
-        }, 800)) {
-            try {
-                return merken(a, oeffnen(n, a, key));
-            } catch (IOException e) {
-                grund = e;
-            }
-        }
-        throw grund;
-    }
-
-    private Kanal merken(InetAddress a, Kanal k) {
-        ein.letzteAdresse(a.getHostAddress());
-        return k;
-    }
-
-    private InetAddress suchen(Network n, byte[] key) throws IOException {
-        DatagramSocket s = new DatagramSocket();
-        try {
-            n.bindSocket(s);
-            return Suche.fragen(s, rundruf(n), Suche.PORT, Schluessel.kennung(key), 3000);
-        } finally {
-            s.close();
-        }
-    }
-
-    private LinkAddress adresse(Network n) {
         ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
-        LinkProperties l = cm.getLinkProperties(n);
+        if (n != null) {
+            LinkAddress a = adresse(cm.getLinkProperties(n));
+            l.add(a == null ? new Weg(n, null, 0) : new Weg(n, a.getAddress(), a.getPrefixLength()));
+        }
+        try {
+            Set<String> vergeben = new HashSet<String>();
+            for (Network x : cm.getAllNetworks()) {
+                LinkProperties p = cm.getLinkProperties(x);
+                if (p != null && p.getInterfaceName() != null) vergeben.add(p.getInterfaceName());
+            }
+            for (NetworkInterface i : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!Netz.hotspotName(i.getName()) || vergeben.contains(i.getName()) || !i.isUp()) continue;
+                for (InterfaceAddress a : i.getInterfaceAddresses()) {
+                    if (a.getAddress() instanceof Inet4Address && a.getAddress().isSiteLocalAddress() && a.getNetworkPrefixLength() <= 30) {
+                        l.add(new Weg(null, a.getAddress(), a.getNetworkPrefixLength()));
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            // Schnittstellen nicht lesbar: dann nur das WLAN
+        }
+        return l;
+    }
+
+    private static LinkAddress adresse(LinkProperties l) {
         if (l != null) {
             for (LinkAddress a : l.getLinkAddresses()) {
                 if (a.getAddress() instanceof Inet4Address && a.getPrefixLength() <= 30) return a;
@@ -308,18 +341,69 @@ final class Sender {
         return null;
     }
 
-    private InetAddress rundruf(Network n) throws IOException {
-        LinkAddress a = adresse(n);
-        if (a == null) return InetAddress.getByName("255.255.255.255");
-        byte[] b = a.getAddress().getAddress();
-        for (int i = a.getPrefixLength(); i < 32; i++) b[i / 8] |= (byte) (0x80 >> (i % 8));
-        return InetAddress.getByAddress(b);
+    private static String fehler(IOException e, List<Weg> wege) {
+        if (String.valueOf(e.getMessage()).contains("EPERM")) return "Ein VPN sperrt das Heimnetz. VPN ausschalten oder Echo Begleiter davon ausnehmen.";
+        StringBuilder b = new StringBuilder("Echo-Anzeige nicht erreichbar");
+        for (Weg w : wege) {
+            if (w.eigene != null) b.append(w.netz == null ? "\nHotspot: " : "\nDieses Handy: ").append(w.eigene.getHostAddress());
+        }
+        return b.toString();
     }
 
-    private Kanal oeffnen(Network n, InetAddress a, byte[] key) throws IOException {
-        Socket s = new Socket();
+    /** @param alles auch jede Adresse einzeln prüfen; nur auf Wunsch der Person, nicht im Dauerbetrieb */
+    private Kanal verbinden(Weg w, byte[] key, boolean alles) throws IOException, InterruptedException {
+        IOException grund = new IOException("Anzeige nicht gefunden");
+        String fest = ein.adresse(), letzte = ein.letzteAdresse();
+        // Eine gemerkte Adresse gilt nur in ihrem Netz. Klappt sie nicht mehr, wird neu gesucht.
+        for (String s : fest.equals(letzte) ? new String[] {fest} : new String[] {fest, letzte}) {
+            if (s.isEmpty()) continue;
+            InetAddress a = InetAddress.getByName(s);
+            if (!w.passt(a)) continue;
+            try {
+                return oeffnen(w, a, key);
+            } catch (IOException e) {
+                grund = e;
+            }
+        }
         try {
-            n.bindSocket(s);
+            InetAddress a = suchen(w, key);
+            if (a != null) return merken(a, oeffnen(w, a, key));
+        } catch (IOException e) {
+            grund = e;
+        }
+        if (alles && w.eigene != null) {
+            for (InetAddress a : Suche.anklopfen(Suche.nachbarn(w.eigene), Kanal.PORT, w, 800)) {
+                try {
+                    return merken(a, oeffnen(w, a, key));
+                } catch (IOException e) {
+                    grund = e;
+                }
+            }
+        }
+        // Von Hand eingetragen und in einem anderen Teilnetz: Der Router kann trotzdem dorthin vermitteln.
+        if (!fest.isEmpty() && w.netz != null && !w.passt(InetAddress.getByName(fest))) return oeffnen(w, InetAddress.getByName(fest), key);
+        throw grund;
+    }
+
+    private Kanal merken(InetAddress a, Kanal k) {
+        ein.letzteAdresse(a.getHostAddress());
+        return k;
+    }
+
+    private InetAddress suchen(Weg w, byte[] key) throws IOException {
+        DatagramSocket s = w.netz != null || w.eigene == null ? new DatagramSocket() : new DatagramSocket(0, w.eigene);
+        try {
+            if (w.netz != null) w.netz.bindSocket(s);
+            InetAddress ziel = w.eigene == null ? InetAddress.getByName("255.255.255.255") : Netz.rundruf(w.eigene, w.praefix);
+            return Suche.fragen(s, ziel, Suche.PORT, Schluessel.kennung(key), 3000);
+        } finally {
+            s.close();
+        }
+    }
+
+    private Kanal oeffnen(Weg w, InetAddress a, byte[] key) throws IOException {
+        Socket s = w.neu();
+        try {
             s.connect(new InetSocketAddress(a, Kanal.PORT), 4000);
             return Kanal.verbinden(s, key);
         } catch (IOException e) {

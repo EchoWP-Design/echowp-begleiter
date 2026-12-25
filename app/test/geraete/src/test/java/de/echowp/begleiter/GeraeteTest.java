@@ -117,6 +117,35 @@ public class GeraeteTest {
         assertEquals(Einstellungen.ANZEIGE, new Einstellungen(c).rolle());
     }
 
+    /** Weg ohne Android-Network wie beim eigenen Hotspot: Suche per Rundruf, dann Handschlag; eine Adresse aus einem anderen Netz stört nicht. */
+    @Test public void hotspotWeg() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        Einstellungen e = new Einstellungen(c);
+        byte[] key = Schluessel.ausCode("ABCDEFGHJKMN");
+        e.adresse("192.168.178.50");
+        boolean[] da = {false};
+        Empfaenger echo = new Empfaenger(c, key, new Empfaenger.Horcher() {
+            @Override public void stand(Nachricht.Stand s) { }
+            @Override public void verbindung(boolean v) { da[0] |= v; }
+        });
+        try {
+            Class<?> wk = Class.forName("de.echowp.begleiter.Sender$Weg");
+            java.lang.reflect.Constructor<?> neu = wk.getDeclaredConstructor(android.net.Network.class, java.net.InetAddress.class, int.class);
+            neu.setAccessible(true);
+            Object weg = neu.newInstance(null, java.net.InetAddress.getByName("127.0.0.1"), 8);
+            java.lang.reflect.Constructor<Sender> sk = Sender.class.getDeclaredConstructor(Context.class);
+            sk.setAccessible(true);
+            java.lang.reflect.Method v = Sender.class.getDeclaredMethod("verbinden", wk, byte[].class, boolean.class);
+            v.setAccessible(true);
+            Kanal k = (Kanal) v.invoke(sk.newInstance(c), weg, key, false);
+            warte("Echo sieht das Handy", () -> da[0]);
+            assertEquals("127.0.0.1", e.letzteAdresse());
+            k.close();
+        } finally {
+            echo.beenden();
+        }
+    }
+
     /** Update-Hinweis: Anzeige lädt direkt, Haupthandy öffnet die Anleitung; ein vergessener Dialog geht von selbst zu. */
     @Test public void updateHinweis() throws Exception {
         for (boolean mitlesen : new boolean[] {false, true}) {

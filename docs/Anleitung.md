@@ -67,6 +67,14 @@ Spätere Updates: siehe [Updates](#updates).
    - Kein Eintrag „Dienst neu gestartet“: alles gut.
    - „Dienst neu gestartet, letztes Lebenszeichen …“: Xiaomi hat die App beendet. Bitte Screenshot schicken.
 
+## Unterwegs: Hotspot vom POCO
+
+1. Am POCO **Einstellungen > Mobiler Hotspot** einschalten.
+2. Das Edge 40 mit diesem WLAN verbinden. Beim nächsten Mal verbindet es sich von selbst.
+3. Echo am Edge 40 öffnen. Nach spätestens einer Minute steht am POCO **Verbunden (Hotspot)**. Schneller geht es mit **Testnachricht an Echo**.
+
+Die Kopplung bleibt dieselbe, ein neuer Code ist nicht nötig. Klappt es nicht, das VPN am POCO testweise ausschalten. Andere Geräte im Hotspot verbrauchen dein Datenvolumen, Echo selbst fast nichts.
+
 ## Updates
 
 Beide Apps schauen höchstens einmal am Tag auf GitHub nach und melden eine neue Version. Von Hand geht es am POCO ganz unten mit **Nach Updates suchen**, am Edge 40 unter **Mehr > Nach Updates suchen**. Kopplung und Einstellungen bleiben erhalten.
@@ -96,4 +104,4 @@ Dann das POCO entsperren und per USB anschließen. Am Ende steht `Success`. Dana
 | Echo-Anzeige nicht erreichbar | Ist Echo am Edge 40 offen? Selbes WLAN? Sonst die Adresse, die am Edge 40 unter dem Code steht (später unter **Mehr > Kopplungscode zeigen**), am POCO unter **Code eingeben** bzw. **Ändern** mit eintragen. Die ersten drei Zahlen müssen bei beiden Handys gleich sein, sonst sind sie in verschiedenen Netzen. |
 | Kopplungscode passt nicht | Code neu eingeben. |
 | Echo-Anzeige nicht erreichbar, VPN ist an | VPN am POCO testweise ausschalten. Manche VPN-Apps sperren den Zugriff auf das Heimnetz. |
-| Kein WLAN | WLAN am POCO einschalten. |
+| Kein WLAN und kein Hotspot | WLAN oder Hotspot am POCO einschalten. |
