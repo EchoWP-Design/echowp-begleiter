@@ -146,6 +146,45 @@ public class GeraeteTest {
         }
     }
 
+    /** Rückweg: Die Anzeige ruft beim Haupthandy an und bekommt den Stand, obwohl dieses sie nicht erreicht. */
+    @Test public void rueckweg() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        byte[] key = Schluessel.ausCode("ABCDEFGHJKMN");
+        java.lang.reflect.Constructor<Sender> sk = Sender.class.getDeclaredConstructor(Context.class);
+        sk.setAccessible(true);
+        Sender s = sk.newInstance(c);
+        java.lang.reflect.Field wach = Sender.class.getDeclaredField("wach");
+        wach.setAccessible(true);
+        wach.set(s, ((android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE)).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "echo:test"));
+        Einstellungen e = new Einstellungen(c);
+        e.rolle(Einstellungen.HAUPTHANDY);
+        e.kopplung("ABCDEFGHJKMN", key);
+        java.lang.reflect.Method annehmen = Sender.class.getDeclaredMethod("empfangen", Socket.class);
+        annehmen.setAccessible(true);
+        java.lang.reflect.Method schleife = Sender.class.getDeclaredMethod("schleife");
+        schleife.setAccessible(true);
+        ServerSocket ss = new ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress());
+        boolean[] da = {false};
+        Nachricht.Stand[] stand = {null};
+        Empfaenger echo = new Empfaenger(c, key, new Empfaenger.Horcher() {
+            @Override public void stand(Nachricht.Stand x) { stand[0] = x; }
+            @Override public void verbindung(boolean v) { da[0] = v; }
+        });
+        Thread a = new Thread(() -> { try { annehmen.invoke(s, ss.accept()); } catch (Exception x) { throw new RuntimeException(x); } });
+        Thread b = new Thread(() -> { try { schleife.invoke(s); } catch (Exception x) { throw new RuntimeException(x); } });
+        Thread r = new Thread(() -> echo.anrufen(null, (InetSocketAddress) ss.getLocalSocketAddress()));
+        for (Thread t : new Thread[] {a, b, r}) { t.setDaemon(true); t.start(); }
+        try {
+            warte("Echo ist verbunden und hat den Stand", () -> da[0] && stand[0] != null);
+            warte("Haupthandy ist verbunden", s::verbunden);
+            assertTrue(s.status(), s.status().startsWith("Verbunden"));
+        } finally {
+            echo.beenden();
+            b.interrupt();
+            ss.close();
+        }
+    }
+
     /** Update-Hinweis: Anzeige lädt direkt, Haupthandy öffnet die Anleitung; ein vergessener Dialog geht von selbst zu. */
     @Test public void updateHinweis() throws Exception {
         for (boolean mitlesen : new boolean[] {false, true}) {

@@ -167,6 +167,11 @@ public class LogikTest {
         try { f.get(); } catch (ExecutionException e) { falsch = e.getCause() instanceof Kanal.FalscherCode; }
         ok("Falscher Code: Anzeige lehnt ab", falsch);
 
+        f = ex.submit(annehmen);
+        boolean abgelehnt = false;
+        try { Kanal.verbinden(new Socket(ss.getInetAddress(), ss.getLocalPort()), k1, true); } catch (IOException e) { abgelehnt = true; }
+        ok("Rückweg: Der Anruf der Anzeige lässt sich nicht zu ihr zurückleiten", abgelehnt);
+        try { f.get(); } catch (ExecutionException e) { /* erwartet */ }
         // Mitschnitt: der Klartext darf nicht über die Leitung gehen
         final ServerSocket mitte = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
         final java.io.ByteArrayOutputStream band = new java.io.ByteArrayOutputStream();
@@ -205,7 +210,7 @@ public class LogikTest {
         ok("Netz: gleiches Teilnetz", Netz.gleiches(heim, java.net.InetAddress.getByName("192.168.178.20"), 24));
         ok("Netz: anderes Teilnetz", !Netz.gleiches(heim, java.net.InetAddress.getByName("192.168.179.50"), 24) && !Netz.gleiches(heim, spot, 24));
         ok("Netz: Rundruf", Netz.rundruf(spot, 24).getHostAddress().equals("10.20.30.255") && Netz.rundruf(heim, 22).getHostAddress().equals("192.168.179.255"));
-        ok("Netz: Hotspot-Namen", Netz.hotspotName("wlan1") && Netz.hotspotName("ap0") && Netz.hotspotName("swlan0"));
+        ok("Netz: Hotspot-Namen", Netz.hotspotName("wlan1") && Netz.hotspotName("ap0") && Netz.hotspotName("swlan0") && Netz.hotspotName("ap_br_wlan2") && Netz.hotspotName("softap0") && Netz.hotspotName("mlan1"));
         ok("Netz: Mobilfunk, VPN und USB sind kein Hotspot", !Netz.hotspotName("rmnet_data0") && !Netz.hotspotName("tun0") && !Netz.hotspotName("rndis0") && !Netz.hotspotName("lo") && !Netz.hotspotName("p2p0"));
         String r = "[{'tag_name':'v1.9.0','assets':[{'name':'A.apk','browser_download_url':'https://github.com/x/A9'}]},"
                 + "{'tag_name':'v1.10.0','assets':[{'name':'A.apk','browser_download_url':'https://github.com/x/A10'}]},"

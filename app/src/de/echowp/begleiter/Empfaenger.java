@@ -1,6 +1,11 @@
 package de.echowp.begleiter;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.RouteInfo;
 import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -30,6 +35,7 @@ final class Empfaenger {
     private final byte[] schluessel;
     private final Handler haupt = new Handler(Looper.getMainLooper());
     private final Semaphore plaetze = new Semaphore(4);
+    private final ConnectivityManager netze;
     private final WifiManager.MulticastLock rundruf;
     private final WifiManager.WifiLock wlan;
     private volatile boolean zu;
@@ -40,6 +46,7 @@ final class Empfaenger {
     Empfaenger(Context c, byte[] schluessel, Horcher h) {
         horcher = h;
         this.schluessel = schluessel;
+        netze = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
         WifiManager w = (WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         rundruf = w.createMulticastLock("echo:suche");
         wlan = w.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "echo:anzeige");
@@ -57,6 +64,73 @@ final class Empfaenger {
                 suche();
             }
         });
+        faden("echo-ruf", new Runnable() {
+            @Override
+            public void run() {
+                rufen();
+            }
+        });
+    }
+
+    /** Im Hotspot des Haupthandys ist es selbst der Router: dort anrufen, solange keine Verbindung steht. */
+    private void rufen() {
+        while (!zu) {
+            boolean frei;
+            synchronized (this) {
+                frei = aktiv == null;
+            }
+            if (frei) {
+                try {
+                    for (Network n : netze.getAllNetworks()) {
+                        NetworkCapabilities f = netze.getNetworkCapabilities(n);
+                        if (f == null || !f.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || f.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
+                        InetAddress r = router(netze.getLinkProperties(n));
+                        if (r != null) anrufen(n, new InetSocketAddress(r, Kanal.PORT_RUECK));
+                    }
+                } catch (RuntimeException e) {
+                    // Netz gerade im Wechsel
+                }
+            }
+            try {
+                Thread.sleep(10000);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+    }
+
+    private static InetAddress router(LinkProperties l) {
+        if (l != null) {
+            for (RouteInfo r : l.getRoutes()) {
+                InetAddress a = r.getGateway();
+                if (r.isDefaultRoute() && a instanceof Inet4Address && a.isSiteLocalAddress()) return a;
+            }
+        }
+        return null;
+    }
+
+    /** @param netz an dieses WLAN binden, damit ein VPN nicht stört; null nur im Test */
+    void anrufen(Network netz, InetSocketAddress ziel) {
+        Socket s = new Socket();
+        Kanal k;
+        try {
+            if (netz != null) netz.bindSocket(s);
+            s.connect(ziel, 3000);
+            k = Kanal.verbinden(s, schluessel, true);
+        } catch (IOException e) {
+            // zu Hause ist der Router ein echter Router und nimmt nicht an
+            schliessen(s);
+            return;
+        }
+        synchronized (this) {
+            // Hat das Haupthandy inzwischen selbst verbunden, gilt dessen Verbindung.
+            if (zu || aktiv != null) {
+                k.close();
+                return;
+            }
+            aktiv = k;
+        }
+        zuhoeren(k);
     }
 
     private static void faden(String name, Runnable r) {
@@ -123,15 +197,24 @@ final class Empfaenger {
     }
 
     private void bedienen(Socket s) {
-        Kanal k = null;
         try {
-            k = Kanal.annehmen(s, schluessel);
+            Kanal k = Kanal.annehmen(s, schluessel);
             synchronized (this) {
                 if (zu) return;
                 if (aktiv != null) aktiv.close();
                 aktiv = k;
             }
-            melden(true);
+            zuhoeren(k);
+        } catch (IOException e) {
+            // falscher Code
+        } finally {
+            schliessen(s);
+        }
+    }
+
+    private void zuhoeren(Kanal k) {
+        melden(true);
+        try {
             // Das Haupthandy meldet sich jede Minute, im Tiefschlaf etwa alle 15 Minuten.
             k.wartezeit(35 * 60000);
             while (!zu) {
@@ -148,14 +231,14 @@ final class Empfaenger {
                 k.senden(Kanal.typ("ok"));
             }
         } catch (IOException e) {
-            // getrennt oder falscher Code
+            // getrennt
         } finally {
             boolean war;
             synchronized (this) {
-                war = k != null && aktiv == k;
+                war = aktiv == k;
                 if (war) aktiv = null;
             }
-            schliessen(s);
+            k.close();
             if (war) melden(false);
         }
     }
