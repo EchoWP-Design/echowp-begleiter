@@ -158,7 +158,12 @@ final class Sender {
                     t.start();
                 }
             } catch (IOException e) {
-                SystemClock.sleep(30000);
+                // Anschluss belegt: später noch einmal
+                try {
+                    Thread.sleep(30000);
+                } catch (InterruptedException x) {
+                    return;
+                }
             }
         }
     }
