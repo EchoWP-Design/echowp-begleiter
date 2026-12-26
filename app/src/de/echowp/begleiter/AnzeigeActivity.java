@@ -31,6 +31,7 @@ import java.util.Locale;
 /** Die Echo-Anzeige: Gesicht im Vollbild, aktuelle Nachricht, Fokus und Nachtuhr. */
 public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
     private static final String[] BLICK = {"Schon wieder?", "Hier gibt es nichts zu scrollen.", "Ich sage Bescheid, wenn was ist.", "Wolltest du nicht weglegen?"};
+    private static final String[] HALTUNG = {"Arme hoch", "Nach links", "Nach rechts", "Schultern kreisen"};
     private static final long HELL_KURZ = 30000, HELL_NACHRICHT = 120000;
     /** Überlebt das Drehen und kurzes Verlassen, wird aber nie gespeichert. */
     private static final Anzeige zustand = new Anzeige();
@@ -42,10 +43,14 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
     private FrameLayout wurzel;
     private LinearLayout inhalt, sagen, leiste, oben;
     private GesichtView gesicht;
-    private TextView uhr, lage, wartet, wer, text, gelesen, bFokus, bNacht;
+    private LinearLayout mitte, ziele, tasten;
+    private SzeneView szene;
+    private final ZielView[] zeilen = new ZielView[3];
+    private TextView uhr, lage, wartet, wer, text, gelesen, abbruch, zieleText, bFokus, bZiele, bNacht;
     private Typeface pixel;
     private String hinweisWer, hinweisText;
-    private int hinweisLaune, blick;
+    private int hinweisLaune, hinweisZubehoer, blick;
+    private boolean zieleOffen;
     private long hinweisBis, hellBis;
     private Boolean nachtSoll;
     private float helligkeit = -2;
@@ -144,14 +149,32 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
     public void stand(Nachricht.Stand s) {
         if (zustand.neuerStand(s, System.currentTimeMillis())) {
             hinweisBis = 0;
+            zieleOffen = false;
             hellBis = System.currentTimeMillis() + HELL_NACHRICHT;
         }
         zeigen();
     }
 
     @Override
+    public void handy(int amStueck, int heute) {
+        long j = System.currentTimeMillis();
+        int grenze = ein.streng();
+        boolean war = zustand.streng(j, grenze);
+        zustand.handy(amStueck, heute);
+        // Nachrichten, Übungen und eine offene Zieleliste gehen vor; gemahnt wird dann mit der nächsten Meldung.
+        if (zustand.aktuelle(j) != null || zustand.uebung() >= 0 || zieleOffen || zustand.nacht()) return;
+        if (zustand.mahnen(j, grenze)) {
+            hinweis("Handy weg!", zustand.fokus(j) && amStueck < grenze ? "Du wolltest dich konzentrieren."
+                    : Handyzeit.dauer(amStueck) + " am Stück,\n" + Handyzeit.dauer(heute) + " heute.", GesichtView.STRENG, 15000);
+        } else if (war && amStueck == 0) {
+            hinweis("Danke!", "So ist es besser.", GesichtView.FROH, 5000);
+        }
+    }
+
+    @Override
     public void verbindung(boolean da) {
         verbunden = da;
+        if (!da) zustand.handy(0, zustand.handyHeute());
         if (da && !ein.gekoppelt()) {
             ein.gekoppelt(true);
             hinweis("Gekoppelt", "Leg dein Handy ruhig weg.", GesichtView.FROH, 8000);
@@ -188,7 +211,7 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
         oben.addView(lage);
         inhalt.addView(oben, new LinearLayout.LayoutParams(-1, dp(40)));
 
-        LinearLayout mitte = new LinearLayout(this);
+        mitte = new LinearLayout(this);
         mitte.setOrientation(quer ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         gesicht = new GesichtView(this);
         gesicht.setContentDescription("Echo");
@@ -211,22 +234,50 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
             public void onClick(View v) {
                 Nachricht n = zustand.aktuelle(System.currentTimeMillis());
                 if (n != null) zustand.gelesen(n.id);
+                else if (zustand.uebung() >= 0) {
+                    geschafft(zustand.uebung());
+                    return;
+                }
                 hellBis = System.currentTimeMillis() + HELL_KURZ;
                 zeigen();
             }
         });
         faerben(gelesen, true);
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-2, dp(52));
+        abbruch = pixelKnopf("Abbruch", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                zustand.uebungBeenden();
+                hellBis = System.currentTimeMillis() + HELL_KURZ;
+                zeigen();
+            }
+        });
+        tasten = new LinearLayout(this);
+        tasten.setGravity(Gravity.CENTER);
+        tasten.addView(gelesen, new LinearLayout.LayoutParams(-2, dp(52)));
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, dp(52));
+        ap.leftMargin = dp(12);
+        tasten.addView(abbruch, ap);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-2, -2);
         gp.topMargin = dp(16);
-        sagen.addView(gelesen, gp);
+        sagen.addView(tasten, gp);
         mitte.addView(sagen, quer ? new LinearLayout.LayoutParams(0, -1, 1.1f) : new LinearLayout.LayoutParams(-1, 0, 4));
         inhalt.addView(mitte, new LinearLayout.LayoutParams(-1, 0, 1));
+        zieleBauen(quer);
 
         leiste = new LinearLayout(this);
         bFokus = pixelKnopf("Fokus", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 fokusTippen();
+            }
+        });
+        bZiele = pixelKnopf("Ziele", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                zieleOffen = !zieleOffen;
+                hinweisBis = 0;
+                hellBis = System.currentTimeMillis() + HELL_KURZ;
+                zeigen();
             }
         });
         bNacht = pixelKnopf("Nacht", new View.OnClickListener() {
@@ -244,14 +295,54 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
                 mehr();
             }
         });
-        for (TextView k : new TextView[] {bFokus, bNacht, mehr}) {
+        for (TextView k : new TextView[] {bFokus, bZiele, bNacht, mehr}) {
+            k.setPadding(0, 0, 0, 0);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(52), 1);
             lp.setMargins(dp(4), 0, dp(4), 0);
             leiste.addView(k, lp);
         }
         inhalt.addView(leiste, new LinearLayout.LayoutParams(-1, -2));
+        SzeneView hinten = new SzeneView(this, null);
+        wurzel.addView(hinten, 0, new FrameLayout.LayoutParams(-1, -1));
+        szene = new SzeneView(this, hinten);
+        wurzel.addView(szene, new FrameLayout.LayoutParams(-1, -1));
         setContentView(wurzel);
         vollbild();
+    }
+
+    private void zieleBauen(boolean quer) {
+        ziele = new LinearLayout(this);
+        ziele.setOrientation(LinearLayout.VERTICAL);
+        ziele.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < zeilen.length; i++) {
+            final int art = i;
+            zeilen[i] = new ZielView(this, i, pixel);
+            zeilen[i].setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    zielTippen(art);
+                }
+            });
+            zeilen[i].setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    Gewohnheit g = ein.gewohnheit(art);
+                    g.weniger(Gewohnheit.tag(System.currentTimeMillis()), menge(art));
+                    ein.gewohnheit(art, g);
+                    hellBis = System.currentTimeMillis() + HELL_KURZ;
+                    zeigen();
+                    return true;
+                }
+            });
+            LinearLayout.LayoutParams p = quer ? new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(-1, dp(112));
+            p.bottomMargin = dp(quer ? 6 : 14);
+            ziele.addView(zeilen[i], p);
+        }
+        zieleText = Ui.text(this, "", 14, Ui.MATT);
+        zieleText.setGravity(Gravity.CENTER);
+        ziele.addView(zieleText, new LinearLayout.LayoutParams(-1, -2));
+        ziele.setPadding(dp(4), 0, dp(4), dp(quer ? 6 : 0));
+        inhalt.addView(ziele, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
     private int dp(float v) {
@@ -283,9 +374,12 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
 
     private void hinweis(String w, String t, int laune, long ms) {
         long j = System.currentTimeMillis();
+        szene.leeren();
         hinweisWer = w;
         hinweisText = t;
         hinweisLaune = laune;
+        hinweisZubehoer = GesichtView.OHNE;
+        zieleOffen = false;
         hinweisBis = j + ms;
         hellBis = Math.max(hellBis, j + ms);
         zeigen();
@@ -297,7 +391,47 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
         hellBis = j + HELL_KURZ;
         if (ein.gekoppelt()) Updater.pruefen(this, false); // jetzt schaut jemand hin; ein Dialog stört sonst die ruhige Anzeige
         // Der erste Tipp weckt nur auf, der zweite nervt Echo.
-        if (!dunkel && zustand.aktuelle(j) == null && ein.gekoppelt()) hinweis("Echo", BLICK[blick++ % BLICK.length], GesichtView.GENERVT, 3500);
+        if (!dunkel && zustand.aktuelle(j) == null && zustand.uebung() < 0 && hinweisBis <= j && !zieleOffen && ein.gekoppelt()) hinweis("Echo", BLICK[blick++ % BLICK.length], GesichtView.GENERVT, 3500);
+        zeigen();
+    }
+
+    /** So oft am Tag muss die Gewohnheit erledigt werden: Gläser zählen einzeln, eine Übung genügt. */
+    private int menge(int art) {
+        return art == Gewohnheit.WASSER ? ein.ziel(art) : 1;
+    }
+
+    private void zielTippen(int art) {
+        if (art == Gewohnheit.WASSER) {
+            geschafft(art);
+            return;
+        }
+        zieleOffen = false;
+        hinweisBis = 0;
+        long j = System.currentTimeMillis();
+        zustand.uebungStarten(art, j, ein.ziel(art));
+        hellBis = j + HELL_KURZ;
+        zeigen();
+    }
+
+    /** Ein Glas getrunken oder eine Übung beendet: zählen und feiern. */
+    private void geschafft(int art) {
+        long heute = Gewohnheit.tag(System.currentTimeMillis());
+        int ziel = menge(art);
+        Gewohnheit g = ein.gewohnheit(art);
+        float vorher = Math.min(1, g.menge(heute) / (float) ziel);
+        boolean erreicht = g.mehr(heute, ziel);
+        ein.gewohnheit(art, g);
+        zustand.uebungBeenden();
+        String serie = "Serie: " + Gewohnheit.tage(g.serie(heute)) + (g.serie(heute) > 1 && g.serie(heute) == g.beste() ? ", Rekord!" : "");
+        if (art == Gewohnheit.WASSER) {
+            long ms = erreicht ? 8000 : 5500;
+            hinweis(erreicht ? "Ziel erreicht!" : "Wasser", erreicht ? serie : "Glas " + g.menge(heute) + " von " + ziel, GesichtView.FROH, ms);
+            hinweisZubehoer = GesichtView.TAUCHEN;
+            szene.wasser(vorher, Math.min(1, g.menge(heute) / (float) ziel), ms);
+        } else {
+            hinweis(art == Gewohnheit.DEHNEN ? "Gut gedehnt!" : "Gut gelesen!", serie, GesichtView.FROH, 6000);
+        }
+        if (erreicht) szene.konfetti();
         zeigen();
     }
 
@@ -330,20 +464,58 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
 
     private void mehr() {
         final boolean auto = ein.nachtAutomatik();
+        final int streng = ein.streng();
         zeigeDialog(new AlertDialog.Builder(this).setTitle("Echo Begleiter " + SenderActivity.version(this)).setItems(new String[] {
-                "Kopplungscode zeigen", "Nachtuhr automatisch: " + (auto ? "an" : "aus"),
+                "Kopplungscode zeigen", "Tagesziele ändern", "Strenger Blick: " + (streng == 0 ? "aus" : "ab " + streng + " Minuten"), "Nachtuhr automatisch: " + (auto ? "an" : "aus"),
                 "Nacht beginnt um " + uhrzeit(ein.nachtVon()), "Nacht endet um " + uhrzeit(ein.nachtBis()),
                 "Neuen Code erzeugen", "Nach Updates suchen", "Rolle dieses Handys ändern"}, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int w) {
                         if (w == 0) codeZeigen();
-                        else if (w == 1) {
+                        else if (w == 1) tagesziele();
+                        else if (w == 2) strengWaehlen();
+                        else if (w == 3) {
                             ein.nachtAutomatik(!auto);
                             nachtSoll = null;
                             mehr();
-                        } else if (w == 2 || w == 3) zeitWaehlen(w == 2);
-                        else if (w == 5) Updater.pruefen(AnzeigeActivity.this, true);
-                        else sicher(w == 4);
+                        } else if (w == 4 || w == 5) zeitWaehlen(w == 4);
+                        else if (w == 7) Updater.pruefen(AnzeigeActivity.this, true);
+                        else sicher(w == 6);
+                    }
+                }));
+    }
+
+    private void tagesziele() {
+        zeigeDialog(new AlertDialog.Builder(this).setTitle("Tagesziele").setItems(new String[] {
+                "Wasser: " + zielText(Gewohnheit.WASSER, ein.ziel(0)), "Dehnen: " + zielText(Gewohnheit.DEHNEN, ein.ziel(1)),
+                "Lesen: " + zielText(Gewohnheit.LESEN, ein.ziel(2))}, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, final int art) {
+                        final int[] wahl = Gewohnheit.AUSWAHL[art];
+                        String[] t = new String[wahl.length];
+                        for (int i = 0; i < t.length; i++) t[i] = zielText(art, wahl[i]);
+                        zeigeDialog(new AlertDialog.Builder(AnzeigeActivity.this).setTitle(Gewohnheit.NAMEN[art] + " am Tag").setItems(t, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface x, int w) {
+                                ein.ziel(art, wahl[w]);
+                                tagesziele();
+                            }
+                        }));
+                    }
+                }).setPositiveButton("Fertig", null));
+    }
+
+    private static String zielText(int art, int n) {
+        return n + (art == Gewohnheit.WASSER ? " Gläser" : n == 1 ? " Minute" : " Minuten");
+    }
+
+    private void strengWaehlen() {
+        final int[] min = {10, 20, 30, 45, 60, 0};
+        zeigeDialog(new AlertDialog.Builder(this).setTitle("Echo schaut streng, wenn das Haupthandy so lange am Stück benutzt wird")
+                .setItems(new String[] {"10 Minuten", "20 Minuten", "30 Minuten", "45 Minuten", "60 Minuten", "Aus"}, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        ein.streng(min[w]);
                     }
                 }));
     }
@@ -390,7 +562,7 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
         nachtSoll = soll;
     }
 
-    private void zeigen() {
+    void zeigen() {
         long j = System.currentTimeMillis();
         nachtAutomatik();
         if (zustand.fokusAbgelaufen(j)) {
@@ -398,8 +570,17 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
             hinweis("Fokus geschafft", n == 0 ? "Nichts verpasst." : n == 1 ? "Eine Nachricht hat gewartet." : n + " Nachrichten haben gewartet.", GesichtView.FROH, 10000);
             return;
         }
+        int fertig = zustand.uebung();
+        if (zustand.uebungAbgelaufen(j)) {
+            geschafft(fertig);
+            return;
+        }
+        int uebung = zustand.uebung();
+        if (hinweisBis <= j) szene.leeren(); // Wasser und Konfetti gehören zum Hinweis
         String zeit = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date(j));
-        boolean hell = hellBis > j;
+        // Beim Dehnen schaut man zu, deshalb bleibt es hell. Beim Lesen darf Echo nach einer Weile dunkler werden.
+        boolean hell = hellBis > j || uebung == Gewohnheit.DEHNEN;
+        if (!hell) zieleOffen = false;
         int z = zustand.zustand(j), w = zustand.warten(j);
         Nachricht n = zustand.aktuelle(j);
         boolean koppeln = !ein.gekoppelt();
@@ -413,7 +594,14 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
         faerben(bNacht, zustand.nacht());
         gesicht.wartet(w > 0);
         gesicht.nurAugen(ruhig);
-        gelesen.setVisibility(View.GONE);
+        tasten.setVisibility(View.GONE);
+        abbruch.setVisibility(View.GONE);
+        faerben(bZiele, zieleOffen);
+        boolean liste = zieleOffen && !koppeln;
+        mitte.setVisibility(liste ? View.GONE : View.VISIBLE);
+        ziele.setVisibility(liste ? View.VISIBLE : View.GONE);
+        if (liste) zieleZeigen(j);
+        int zubehoer = GesichtView.OHNE, haltung = 0;
 
         if (koppeln) {
             String c = ein.code();
@@ -421,20 +609,34 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
             wer.setText("Code am Haupthandy eingeben");
         } else if (hinweisBis > j) {
             sage(hinweisLaune, hinweisWer, hinweisText, 24);
+            zubehoer = hinweisZubehoer;
         } else if (n != null) {
             int mehr = zustand.offen(j) - 1;
             sage(n.wichtig ? GesichtView.FROH : GesichtView.STAUNT, n.von, n.text.isEmpty() ? n.app : n.text, n.text.length() > 90 ? 20 : 26);
             gelesen.setText(mehr > 0 ? "Gelesen (+" + mehr + ")" : "Gelesen");
-            gelesen.setVisibility(View.VISIBLE);
+            tasten.setVisibility(View.VISIBLE);
+        } else if (uebung >= 0) {
+            if (uebung == Gewohnheit.DEHNEN) {
+                haltung = (int) (Math.min(0.999f, zustand.uebungAnteil(j)) * 8) % 4;
+                sage(GesichtView.FROH, HALTUNG[haltung], zustand.uebungRest(j), 60);
+                zubehoer = GesichtView.STRECKEN;
+            } else {
+                sage(GesichtView.NORMAL, ruhig ? "" : "Lesezeit", zustand.uebungRest(j), 60);
+                zubehoer = GesichtView.BUCH;
+            }
+            gelesen.setText("Fertig");
+            abbruch.setVisibility(View.VISIBLE);
+            tasten.setVisibility(ruhig ? View.GONE : View.VISIBLE);
         } else if (z == Anzeige.FOKUS) {
             sage(GesichtView.FOKUS, "Fokus", zustand.fokusRest(j), 60);
         } else if (z == Anzeige.NACHT) {
             sage(GesichtView.SCHLAEFT, hell ? "Gute Nacht" : "", zeit, 76);
         } else if (ruhig) {
-            sage(GesichtView.NORMAL, "", zeit, 60);
+            sage(zustand.streng(j, ein.streng()) ? GesichtView.STRENG : GesichtView.NORMAL, "", zeit, 60);
         } else {
-            sage(GesichtView.NORMAL, "Alles ruhig", verbunden ? "Leg das Handy ruhig weg." : "Ich warte auf dein Handy.", 24);
+            sage(GesichtView.NORMAL, "Alles ruhig", verbunden ? ruheText(j) : "Ich warte auf dein Handy.", 24);
         }
+        gesicht.zubehoer(zubehoer, haltung);
         int matt = ruhig ? 0xFF8C7B70 : Ui.CREME;
         text.setTextColor(zustand.nacht() && !hell && n == null ? 0xFF6E4A3A : matt);
         // Im Ruhemodus verschwindet alles, was sonst stundenlang an derselben Stelle leuchtet.
@@ -442,6 +644,31 @@ public class AnzeigeActivity extends Activity implements Empfaenger.Horcher {
         leiste.setVisibility(ruhig || koppeln ? View.INVISIBLE : View.VISIBLE);
         gelesen.setAlpha(hell ? 1 : 0.6f);
         schonen(j, ruhig, hell || koppeln, n != null);
+    }
+
+    /** Jede Minute etwas anderes: ein offenes Tagesziel oder der alte Rat. */
+    private String ruheText(long j) {
+        long heute = Gewohnheit.tag(j);
+        int i = (int) (j / 60000 % 4);
+        if (i == 3 || ein.gewohnheit(i).fertig(heute)) return "Leg das Handy ruhig weg.";
+        if (i == Gewohnheit.DEHNEN) return "Kurz dehnen?";
+        if (i == Gewohnheit.LESEN) return "Lust auf ein paar Seiten?";
+        int n = Math.max(1, ein.ziel(i) - ein.gewohnheit(i).menge(heute));
+        return n == 1 ? "Noch ein Glas Wasser." : "Noch " + n + " Gläser Wasser.";
+    }
+
+    private void zieleZeigen(long j) {
+        long heute = Gewohnheit.tag(j);
+        for (int i = 0; i < zeilen.length; i++) {
+            Gewohnheit g = ein.gewohnheit(i);
+            boolean fertig = g.fertig(heute);
+            String klein = i == Gewohnheit.WASSER ? g.menge(heute) + " von " + zielText(i, ein.ziel(i)).replace("Gläser", "Gläsern")
+                    : fertig ? "geschafft" : zielText(i, ein.ziel(i)) + ", antippen startet";
+            if (g.beste() > g.serie(heute)) klein += " · Rekord " + g.beste();
+            zeilen[i].zeigen(g.menge(heute), menge(i), fertig, g.serie(heute), klein);
+        }
+        int h = zustand.handyHeute();
+        zieleText.setText((h > 0 ? "Handy heute: " + Handyzeit.dauer(h) + "\n" : "") + "Vertippt? Lange drücken nimmt eins zurück.");
     }
 
     private void sage(int laune, String w, String t, float groesse) {

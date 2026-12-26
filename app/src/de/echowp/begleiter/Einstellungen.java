@@ -78,6 +78,23 @@ final class Einstellungen {
 
     void nachtZeit(boolean von, int minute) { p.edit().putInt(von ? "nachtVon" : "nachtBis", minute).apply(); }
 
+    Gewohnheit gewohnheit(int i) { return Gewohnheit.laden(p.getString("gewohnheit" + i, "")); }
+
+    void gewohnheit(int i, Gewohnheit g) { p.edit().putString("gewohnheit" + i, g.sichern()).apply(); }
+
+    int ziel(int i) { return p.getInt("ziel" + i, Gewohnheit.VORGABE[i]); }
+
+    void ziel(int i, int wert) { p.edit().putInt("ziel" + i, wert).apply(); }
+
+    /** Strenger Blick ab so vielen Minuten Handyzeit am Stück, 0 = aus. */
+    int streng() { return p.getInt("streng", 20); }
+
+    void streng(int minuten) { p.edit().putInt("streng", minuten).apply(); }
+
+    String handyzeit() { return p.getString("handyzeit", ""); }
+
+    void handyzeit(String s) { p.edit().putString("handyzeit", s).apply(); }
+
     String protokoll() { return p.getString("protokoll", ""); }
 
     void protokoll(String s) { p.edit().putString("protokoll", s).apply(); }

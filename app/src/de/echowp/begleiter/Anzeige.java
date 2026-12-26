@@ -14,6 +14,9 @@ final class Anzeige {
     private long fokusBis;
     private boolean nacht;
     private boolean fokusFertig;
+    private int uebung = -1;
+    private long uebungBis, uebungDauer;
+    private int handyAm, handyHeute, gemahntBei;
 
     /** @return true, wenn eine neue Nachricht dabei ist, die jetzt gezeigt werden darf. */
     boolean neuerStand(Nachricht.Stand s, long jetzt) {
@@ -34,7 +37,7 @@ final class Anzeige {
     }
 
     private boolean darf(Nachricht n, long jetzt) {
-        return !gelesen.contains(n.id) && (n.wichtig || !(nacht || fokus(jetzt)));
+        return !gelesen.contains(n.id) && (n.wichtig || !(nacht || fokus(jetzt) || uebung >= 0));
     }
 
     Nachricht aktuelle(long jetzt) {
@@ -53,7 +56,7 @@ final class Anzeige {
         return z;
     }
 
-    /** Vom Haupthandy zurückgehalten plus alles, was wegen Fokus oder Nacht wartet. */
+    /** Vom Haupthandy zurückgehalten plus alles, was wegen Fokus, Übung oder Nacht wartet. */
     int warten(long jetzt) {
         int z = stand.warten;
         for (Nachricht n : stand.nachrichten) if (!gelesen.contains(n.id) && !darf(n, jetzt)) z++;
@@ -91,8 +94,70 @@ final class Anzeige {
         return true;
     }
 
+    /** Laufende Übung (Dehnen oder Lesen), sonst -1. Solange kommt nur Wichtiges durch. */
+    int uebung() {
+        return uebung;
+    }
+
+    void uebungStarten(int art, long jetzt, int minuten) {
+        uebung = art;
+        uebungDauer = minuten * 60000L;
+        uebungBis = jetzt + uebungDauer;
+    }
+
+    void uebungBeenden() {
+        uebung = -1;
+    }
+
+    /** @return true genau einmal, wenn die Zeit der Übung um ist. Danach ist sie beendet. */
+    boolean uebungAbgelaufen(long jetzt) {
+        if (uebung < 0 || uebungBis > jetzt) return false;
+        uebung = -1;
+        return true;
+    }
+
+    /** Anteil der Übung, der schon geschafft ist, 0 bis 1. */
+    float uebungAnteil(long jetzt) {
+        return uebungDauer == 0 ? 0 : Math.max(0, Math.min(1, 1 - (uebungBis - jetzt) / (float) uebungDauer));
+    }
+
+    String uebungRest(long jetzt) {
+        return rest(uebungBis, jetzt);
+    }
+
+    void handy(int amStueck, int heute) {
+        handyAm = amStueck;
+        handyHeute = heute;
+        if (amStueck == 0) gemahntBei = 0;
+    }
+
+    int handyAm() {
+        return handyAm;
+    }
+
+    int handyHeute() {
+        return handyHeute;
+    }
+
+    /** Ist das Haupthandy zu lange in der Hand? Im Fokus reichen drei Minuten. grenze 0 = aus. */
+    boolean streng(long jetzt, int grenze) {
+        if (grenze == 0 || nacht) return false;
+        return handyAm >= (fokus(jetzt) ? Math.min(3, grenze) : grenze);
+    }
+
+    /** @return true, wenn Echo jetzt etwas sagen soll: beim Erreichen der Grenze und danach alle fünf Minuten. */
+    boolean mahnen(long jetzt, int grenze) {
+        if (!streng(jetzt, grenze) || (gemahntBei > 0 && handyAm < gemahntBei + 5)) return false;
+        gemahntBei = handyAm;
+        return true;
+    }
+
     String fokusRest(long jetzt) {
-        long s = Math.max(0, (fokusBis - jetzt + 999) / 1000);
+        return rest(fokusBis, jetzt);
+    }
+
+    private static String rest(long bis, long jetzt) {
+        long s = Math.max(0, (bis - jetzt + 999) / 1000);
         return s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format("%d:%02d", s / 60, s % 60);
     }
 

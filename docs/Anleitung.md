@@ -67,6 +67,19 @@ Spätere Updates: siehe [Updates](#updates).
    - Kein Eintrag „Dienst neu gestartet“: alles gut.
    - „Dienst neu gestartet, letztes Lebenszeichen …“: Xiaomi hat die App beendet. Bitte Screenshot schicken.
 
+## Tagesziele und strenger Blick (ab 1.3)
+
+Am Edge 40 unten auf **Ziele** tippen:
+
+- **Wasser:** Jeder Tipp zählt ein Glas.
+- **Dehnen** und **Lesen:** Antippen startet die Zeit. **Fertig** zählt auch vorher, **Abbruch** zählt nicht.
+- Vertippt? Lange auf die Zeile drücken nimmt eins zurück.
+- Die Flamme zeigt, wie viele Tage du in Folge geschafft hast. Ein Tag geht bis 4 Uhr morgens.
+
+Die Ziele änderst du unter **Mehr > Tagesziele ändern**.
+
+Ist das POCO 20 Minuten am Stück in der Hand, schaut Echo streng, danach alle fünf Minuten wieder. Während der Fokuszeit reichen drei Minuten, nachts bleibt Echo still. Gezählt wird, solange der Bildschirm an und entsperrt ist, also auch bei Navigation oder Videos. Grenze ändern oder abschalten: **Mehr > Strenger Blick**. Eine zusätzliche Berechtigung ist nicht nötig.
+
 ## Unterwegs: Hotspot vom POCO
 
 1. Am POCO **Einstellungen > Mobiler Hotspot** einschalten.

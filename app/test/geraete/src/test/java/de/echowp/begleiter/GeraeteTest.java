@@ -101,6 +101,136 @@ public class GeraeteTest {
         k.pause().stop().destroy();
     }
 
+    /** Lässt die Uhr laufen und legt dabei Einzelbilder ab (gut als kleiner Film anzusehen). */
+    static void film(Activity a, String n, int bilder) throws Exception {
+        View v = a.getWindow().getDecorView();
+        new File("target/film").mkdirs();
+        for (int i = 0; i < bilder; i++) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50));
+            Bitmap b = Bitmap.createBitmap(v.getWidth() / 2, v.getHeight() / 2, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            c.scale(0.5f, 0.5f);
+            v.draw(c);
+            try (FileOutputStream o = new FileOutputStream(String.format("target/film/%s-%03d.jpg", n, i))) { b.compress(Bitmap.CompressFormat.JPEG, 90, o); }
+        }
+    }
+    static void vor(int ms) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms)); }
+
+    void gewohnheiten(String art) throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        Einstellungen e = new Einstellungen(c);
+        e.rolle(Einstellungen.ANZEIGE);
+        e.nachtAutomatik(false);
+        e.kopplung("MNPQRSTUVWXY", Schluessel.ausCode("MNPQRSTUVWXY")); // eigener Code: Sender anderer Tests laufen weiter
+        e.gekoppelt(true);
+        long heute = Gewohnheit.tag(System.currentTimeMillis());
+        e.gewohnheit(Gewohnheit.WASSER, Gewohnheit.laden(heute + ";" + (heute - 1) + ";6;4;4"));
+        e.gewohnheit(Gewohnheit.LESEN, Gewohnheit.laden(heute + ";" + heute + ";1;2;9"));
+        ActivityController<AnzeigeActivity> k = Robolectric.buildActivity(AnzeigeActivity.class).setup();
+        AnzeigeActivity a = k.get();
+        Anzeige z = (Anzeige) feld(a, "zustand");
+        View[] zeilen = (View[]) feld(a, "zeilen");
+        a.verbindung(true);
+        a.handy(0, 135);
+        vor(300);
+
+        ((View) feld(a, "bZiele")).performClick();
+        bild(a, art + "-ziele");
+        zeilen[Gewohnheit.WASSER].performClick();
+        assertEquals("Glas 7 von 8", text(a, "text"));
+        vor(2200);
+        bild(a, art + "-wasser");
+        if (art.equals("hoch")) film(a, "a-wasser", 60);
+        ((View) feld(a, "bZiele")).performClick();
+        zeilen[Gewohnheit.WASSER].performClick();
+        assertEquals("Ziel erreicht!", text(a, "wer"));
+        assertEquals("Serie: 5 Tage, Rekord!", text(a, "text"));
+        if (art.equals("hoch")) film(a, "b-ziel", 90); else vor(1500);
+        bild(a, art + "-ziel-erreicht");
+        zeilen[Gewohnheit.WASSER].performLongClick();
+        assertEquals("Zurückgenommen", 4, e.gewohnheit(Gewohnheit.WASSER).serie(heute));
+
+        zeilen[Gewohnheit.DEHNEN].performClick();
+        vor(1500);
+        bild(a, art + "-dehnen");
+        if (art.equals("hoch")) film(a, "c-dehnen", 50);
+        setze(z, "uebungBis", System.currentTimeMillis() + 100000);
+        a.zeigen();
+        vor(1200);
+        assertEquals("Nach links", text(a, "wer"));
+        bild(a, art + "-dehnen-links");
+        if (art.equals("hoch")) film(a, "d-dehnen", 40);
+        a.stand(stand(0, "Anna", "Bist du da?"));
+        assertEquals("Wichtiges kommt auch beim Dehnen", "Anna", text(a, "wer"));
+        ((View) feld(a, "gelesen")).performClick();
+        a.stand(stand(0));
+        setze(z, "uebungBis", 1L);
+        a.zeigen();
+        assertEquals("Gut gedehnt!", text(a, "wer"));
+        assertTrue(e.gewohnheit(Gewohnheit.DEHNEN).fertig(heute));
+
+        zeilen[Gewohnheit.LESEN].performClick();
+        vor(5000);
+        a.zeigen();
+        bild(a, art + "-lesen");
+        if (art.equals("hoch")) film(a, "e-lesen", 70);
+        setze(a, "hellBis", 0L);
+        a.zeigen();
+        vor(600);
+        bild(a, art + "-lesen-ruhig");
+        ((View) feld(a, "wurzel")).performClick();
+        ((View) feld(a, "abbruch")).performClick();
+        assertEquals(-1, z.uebung());
+        assertEquals("Abbruch zählt nicht", 1, e.gewohnheit(Gewohnheit.LESEN).menge(heute));
+
+        a.handy(21, 156);
+        assertEquals("Handy weg!", text(a, "wer"));
+        vor(1200);
+        bild(a, art + "-streng");
+        if (art.equals("hoch")) film(a, "f-streng", 80);
+        setze(a, "hinweisBis", 0L);
+        setze(a, "hellBis", 0L);
+        a.zeigen();
+        vor(600);
+        bild(a, art + "-streng-ruhig");
+        a.handy(0, 157);
+        assertEquals("Danke!", text(a, "wer"));
+        if (art.equals("hoch")) film(a, "g-danke", 40);
+        z.handy(0, 0);
+        k.pause().stop().destroy();
+    }
+
+    @Test public void gewohnheitenHochkant() throws Exception { gewohnheiten("hoch"); }
+
+    @Test @Config(qualifiers = "w915dp-h412dp-land-420dpi") public void gewohnheitenQuer() throws Exception { gewohnheiten("quer"); }
+
+    /** Handyzeit am Haupthandy: Entsperren startet, Bildschirm aus beendet und meldet. */
+    @Test public void handyzeit() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        java.lang.reflect.Constructor<Sender> sk = Sender.class.getDeclaredConstructor(Context.class);
+        sk.setAccessible(true);
+        Sender s = sk.newInstance(c);
+        android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        setze(s, "wach", pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "echo:test"));
+        shadowOf(pm).turnScreenOn(false);
+        shadowOf((android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE)).setKeyguardLocked(true);
+        java.lang.reflect.Method m = Sender.class.getDeclaredMethod("zeitMessen", android.os.PowerManager.class);
+        m.setAccessible(true);
+        m.invoke(s, pm);
+        Handyzeit z = (Handyzeit) feld(s, "zeit");
+        long spaeter = System.currentTimeMillis() + 10 * 60000 + 5000;
+        c.sendBroadcast(new Intent(Intent.ACTION_SCREEN_ON));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("Gesperrt zählt nicht", 0L, feld(z, "seit"));
+        c.sendBroadcast(new Intent(Intent.ACTION_USER_PRESENT));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(10, z.amStueck(spaeter));
+        c.sendBroadcast(new Intent(Intent.ACTION_SCREEN_OFF));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0, z.amStueck(spaeter));
+        assertFalse(new Einstellungen(c).handyzeit().isEmpty());
+    }
+
     @Test public void hochkant() throws Exception { anzeige("hoch"); }
 
     @Test @Config(qualifiers = "w915dp-h412dp-land-420dpi") public void quer() throws Exception { anzeige("quer"); }
@@ -127,6 +257,7 @@ public class GeraeteTest {
         boolean[] da = {false};
         Empfaenger echo = new Empfaenger(c, key, new Empfaenger.Horcher() {
             @Override public void stand(Nachricht.Stand s) { }
+            @Override public void handy(int am, int heute) { }
             @Override public void verbindung(boolean v) { da[0] |= v; }
         });
         try {
@@ -169,6 +300,7 @@ public class GeraeteTest {
         Nachricht.Stand[] stand = {null};
         Empfaenger echo = new Empfaenger(c, key, new Empfaenger.Horcher() {
             @Override public void stand(Nachricht.Stand x) { stand[0] = x; }
+            @Override public void handy(int am, int heute) { }
             @Override public void verbindung(boolean v) { da[0] = v; }
         });
         Thread a = new Thread(() -> { try { annehmen.invoke(s, ss.accept()); } catch (Exception x) { throw new RuntimeException(x); } });
