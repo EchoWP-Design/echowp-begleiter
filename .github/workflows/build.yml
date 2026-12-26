@@ -26,11 +26,13 @@ jobs:
       - name: Werkzeuge
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq aapt dalvik-exchange zipalign apksigner libandroid-json-java zip
+          sudo apt-get install -y -qq aapt dalvik-exchange zipalign apksigner libandroid-json-java zip zbar-tools
           [ -f "$ANDROID_HOME/platforms/android-34/android.jar" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34"
           echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-34/android.jar" >> "$GITHUB_ENV"
       - name: Logik-Tests
         run: tool/test.sh
+      - name: Update-Skript für das POCO
+        run: tool/update-test.sh
       - name: APK bauen
         id: apk
         run: |

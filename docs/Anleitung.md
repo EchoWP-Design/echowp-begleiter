@@ -81,7 +81,22 @@ Beide Apps schauen höchstens einmal am Tag auf GitHub nach und melden eine neue
 
 **Edge 40:** Im Hinweis **Herunterladen** antippen, die Datei öffnen, **Aktualisieren**.
 
-**POCO:** vom PC aus, weil Play Protect die App aus dem Browser sperrt. **USB-Debugging** und **Über USB installieren** einschalten, PowerShell öffnen und nacheinander eingeben:
+**POCO:** vom PC aus, weil Play Protect die App aus dem Browser sperrt. Es geht per WLAN mit QR-Code oder per Kabel.
+
+*Per WLAN mit QR-Code:*
+
+1. POCO und PC ins selbe WLAN, am POCO das VPN ausschalten.
+2. Am POCO in den **Entwickleroptionen** **Über USB installieren** und **Debugging über WLAN** einschalten. **Debugging über WLAN** antippen und die Seite offen lassen.
+3. Am PC PowerShell öffnen und eingeben:
+
+```
+irm https://raw.githubusercontent.com/EchoWP-Design/echowp-begleiter/main/tool/poco-update.ps1 | iex
+```
+
+4. Enter drücken. Erscheint ein QR-Code, am POCO **Gerät mit QR-Code koppeln** antippen und ihn scannen. Beim nächsten Mal ist das meist nicht mehr nötig.
+5. Fragt das POCO nach, sofort **Installieren** antippen. Am Ende steht „Fertig“ mit der neuen Version. Danach die Schalter wieder ausschalten.
+
+*Per Kabel:* **USB-Debugging** und **Über USB installieren** einschalten, PowerShell öffnen und nacheinander eingeben:
 
 ```
 Invoke-WebRequest "https://github.com/EchoWP-Design/echowp-begleiter/releases/latest/download/Echo-Begleiter.apk" -OutFile "$env:USERPROFILE\Downloads\Echo-Begleiter.apk"
