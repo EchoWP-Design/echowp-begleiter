@@ -33,7 +33,7 @@ public class LogikTest {
     }
 
     public static void main(String[] a) throws Exception {
-        code(); filter(); anzeige(); paket(); kanal(); suche();
+        code(); filter(); anzeige(); gewohnheit(); handyzeit(); paket(); kanal(); suche();
         System.out.println(gut + " ok, " + schlecht + " Fehler");
         System.exit(schlecht == 0 ? 0 : 1);
     }
@@ -128,6 +128,77 @@ public class LogikTest {
             bewegt &= Math.abs(l[0] - m[0]) + Math.abs(l[1] - m[1]) > 0.01;
         }
         ok("Wandern bleibt im Rahmen und steht nie still", drin && bewegt);
+    }
+
+    static void gewohnheit() {
+        Gewohnheit g = new Gewohnheit();
+        boolean[] r = {g.mehr(100, 3), g.mehr(100, 3), g.mehr(100, 3), g.mehr(100, 3)};
+        ok("Ziel wird genau einmal erreicht", !r[0] && !r[1] && r[2] && !r[3] && g.menge(100) == 4 && g.serie(100) == 1);
+        ok("Neuer Tag fängt bei null an, Serie bleibt", g.menge(101) == 0 && !g.fertig(101) && g.serie(101) == 1);
+        ok("Serie wächst am nächsten Tag", g.mehr(101, 1) && g.serie(101) == 2);
+        g.weniger(101, 1);
+        ok("Zurücknehmen löst den Tag aus der Serie", g.menge(101) == 0 && !g.fertig(101) && g.serie(101) == 1 && g.mehr(101, 1) && g.serie(101) == 2);
+        ok("Ausgelassener Tag beendet die Serie", g.serie(103) == 0 && g.beste() == 2);
+        ok("Neue Serie, Rekord bleibt", g.mehr(103, 1) && g.serie(103) == 1 && g.beste() == 2);
+        g.weniger(103, 1);
+        g.weniger(103, 1);
+        ok("Nie unter null", g.menge(103) == 0 && g.serie(103) == 0);
+        g.mehr(103, 1);
+        Gewohnheit h = Gewohnheit.laden(g.sichern());
+        ok("Gewohnheit sichern und laden", h.fertig(103) && h.menge(103) == 1 && h.serie(103) == 1 && h.beste() == 2);
+        ok("Beschädigtes wird ignoriert", Gewohnheit.laden("1;x;3;4;5").serie(1) == 0 && Gewohnheit.laden("").beste() == 0);
+        java.util.Calendar k = java.util.Calendar.getInstance();
+        k.clear();
+        k.set(2026, 11, 27, 3, 59);
+        long nachts = Gewohnheit.tag(k.getTimeInMillis());
+        k.set(2026, 11, 26, 20, 0);
+        long abends = Gewohnheit.tag(k.getTimeInMillis());
+        k.set(2026, 11, 27, 4, 0);
+        ok("Ein Tag geht bis 4 Uhr", nachts == abends && Gewohnheit.tag(k.getTimeInMillis()) == abends + 1);
+
+        Anzeige z = new Anzeige();
+        z.uebungStarten(Gewohnheit.DEHNEN, 0, 2);
+        ok("Übung hält Normales zurück", !z.neuerStand(stand(0, n("a", false)), 0) && z.warten(0) == 1);
+        ok("Übung zählt herunter", z.uebungRest(30000).equals("1:30") && Math.abs(z.uebungAnteil(30000) - 0.25f) < 0.001f);
+        ok("Übung endet genau einmal", !z.uebungAbgelaufen(119999) && z.uebungAbgelaufen(120000) && !z.uebungAbgelaufen(120000) && z.uebung() == -1 && z.offen(120000) == 1);
+    }
+
+    static void handyzeit() {
+        java.util.Calendar k = java.util.Calendar.getInstance();
+        k.clear();
+        k.set(2026, 11, 26, 12, 0);
+        long t = k.getTimeInMillis(), min = 60000;
+        Handyzeit h = new Handyzeit();
+        h.an(t);
+        ok("Handyzeit läuft", h.amStueck(t + 10 * min) == 10 && h.heute(t + 10 * min) == 10);
+        h.aus(t + 10 * min);
+        ok("Weggelegt", h.amStueck(t + 11 * min) == 0 && h.heute(t + 11 * min) == 10);
+        h.an(t + 12 * min);
+        h.an(t + 13 * min);
+        ok("Kurze Pause zählt nicht als Pause", h.amStueck(t + 14 * min) == 12);
+        h.aus(t + 14 * min);
+        h.an(t + 20 * min);
+        ok("Echte Pause setzt zurück", h.amStueck(t + 21 * min) == 1 && h.heute(t + 21 * min) == 13);
+        ok("Nach Neustart bleibt der Tag", Handyzeit.laden(h.sichern(t + 21 * min)).heute(t + 22 * min) == 13);
+        ok("Um 4 Uhr beginnt der Tag neu", h.heute(t + (16 * 60 + 10) * min) == 10 && h.amStueck(t + (16 * 60 + 10) * min) > 900);
+        ok("Dauer lesbar", Handyzeit.dauer(59).equals("59 Min.") && Handyzeit.dauer(120).equals("2 Std.") && Handyzeit.dauer(135).equals("2 Std. 15 Min."));
+
+        Anzeige z = new Anzeige();
+        z.handy(19, 50);
+        ok("Unter der Grenze bleibt Echo freundlich", !z.streng(0, 20) && !z.mahnen(0, 20));
+        z.handy(20, 51);
+        ok("An der Grenze mahnt Echo einmal", z.mahnen(0, 20) && !z.mahnen(0, 20) && z.streng(0, 20));
+        z.handy(24, 55);
+        boolean still = !z.mahnen(0, 20);
+        z.handy(25, 56);
+        ok("Danach alle fünf Minuten", still && z.mahnen(0, 20));
+        ok("Abschaltbar", !z.streng(0, 0) && !z.mahnen(0, 0));
+        z.handy(0, 56);
+        z.handy(3, 59);
+        z.fokusStarten(0, 25);
+        ok("Im Fokus schon nach drei Minuten", z.mahnen(0, 20));
+        z.nacht(true);
+        ok("Nachts nie", !z.streng(0, 20));
     }
 
     static void paket() throws Exception {

@@ -30,6 +30,9 @@ final class Empfaenger {
     interface Horcher {
         void stand(Nachricht.Stand s);
 
+        /** Minuten am Stück (0 = weggelegt) und heute; ältere Versionen des Haupthandys melden immer 0. */
+        void handy(int amStueck, int heute);
+
         void verbindung(boolean da);
     }
 
@@ -296,6 +299,13 @@ final class Empfaenger {
                         }
                     });
                 }
+                final int am = Math.max(0, o.optInt("am")), heute = Math.max(0, o.optInt("heute"));
+                haupt.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!zu) horcher.handy(am, heute);
+                    }
+                });
                 k.senden(Kanal.typ("ok"));
             }
         } catch (IOException e) {

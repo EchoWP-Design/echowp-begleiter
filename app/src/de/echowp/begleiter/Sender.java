@@ -1,5 +1,6 @@
 package de.echowp.begleiter;
 
+import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -61,6 +62,7 @@ final class Sender {
     private volatile boolean verbunden;
     private long testBis;
     private Nachricht test;
+    private Handyzeit zeit = new Handyzeit();
 
     private Sender(Context c) {
         ctx = c;
@@ -109,6 +111,7 @@ final class Sender {
         IntentFilter f = new IntentFilter("android.net.wifi.WIFI_AP_STATE_CHANGED");
         if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(hotspot, f, Context.RECEIVER_EXPORTED);
         else ctx.registerReceiver(hotspot, f);
+        zeitMessen(pm);
         Thread t = new Thread("echo-sender") {
             @Override
             public void run() {
@@ -125,6 +128,38 @@ final class Sender {
         };
         h.setDaemon(true);
         h.start();
+    }
+
+    /** Handyzeit: Bildschirm an und entsperrt. Dafür braucht es keine Berechtigung, und welche App läuft, bleibt unbekannt. */
+    private void zeitMessen(PowerManager pm) {
+        final KeyguardManager sperre = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
+        synchronized (schloss) {
+            zeit = Handyzeit.laden(ein.handyzeit());
+            if (pm.isInteractive() && !sperre.isKeyguardLocked()) zeit.an(System.currentTimeMillis());
+        }
+        BroadcastReceiver b = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context x, Intent i) {
+                long jetzt = System.currentTimeMillis();
+                synchronized (schloss) {
+                    if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                        boolean melden = zeit.amStueck(jetzt) > 0;
+                        zeit.aus(jetzt);
+                        ein.handyzeit(zeit.sichern(jetzt));
+                        if (melden) { // Echo soll sofort aufhören zu schimpfen
+                            sofort = true;
+                            wecken();
+                        }
+                    } else if (Intent.ACTION_USER_PRESENT.equals(i.getAction()) || !sperre.isKeyguardLocked()) {
+                        zeit.an(jetzt);
+                    }
+                }
+            }
+        };
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_USER_PRESENT);
+        ctx.registerReceiver(b, f); // nur Systemnachrichten
     }
 
     /**
@@ -345,7 +380,12 @@ final class Sender {
                 ueberzaehlig = gast;
             }
             try {
-                k.senden(s == null ? Kanal.typ("ping") : Nachricht.packen(s));
+                org.json.JSONObject o = s == null ? Kanal.typ("ping") : Nachricht.packen(s);
+                long jetzt = System.currentTimeMillis();
+                synchronized (schloss) {
+                    o.put("am", zeit.amStueck(jetzt)).put("heute", zeit.heute(jetzt));
+                }
+                k.senden(o);
                 if (!"ok".equals(k.lesen().optString("t"))) throw new IOException("Keine Bestätigung");
             } catch (org.json.JSONException e) {
                 throw new IOException(e);
