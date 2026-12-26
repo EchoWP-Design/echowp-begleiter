@@ -63,6 +63,7 @@ public class GeraeteTest {
         Kanal kanal = null;
         for (int i = 0; i < 60 && kanal == null; i++) { try { kanal = Kanal.verbinden(new Socket("127.0.0.1", Kanal.PORT), e.schluessel()); } catch (ConnectException x) { Thread.sleep(50); } }
         warte("verbunden", () -> e.gekoppelt());
+        assertEquals("Adresse des Haupthandys gemerkt", "127.0.0.1", e.letzteAdresse());
         bild(a, art + "-2-gekoppelt");
         kanal.senden(Nachricht.packen(stand(3, "Anna", "Bin gut angekommen! Bringst du noch Brot mit?", "Chef", "Besprechung um 15:30")));
         assertEquals("ok", kanal.lesen().optString("t"));

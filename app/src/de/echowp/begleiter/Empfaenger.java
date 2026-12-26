@@ -2,6 +2,7 @@ package de.echowp.begleiter;
 
 import android.content.Context;
 import android.net.ConnectivityManager;
+import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -9,6 +10,7 @@ import android.net.RouteInfo;
 import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import java.io.IOException;
 import java.net.DatagramSocket;
@@ -36,6 +38,7 @@ final class Empfaenger {
     private final Handler haupt = new Handler(Looper.getMainLooper());
     private final Semaphore plaetze = new Semaphore(4);
     private final ConnectivityManager netze;
+    private final Einstellungen ein;
     private final WifiManager.MulticastLock rundruf;
     private final WifiManager.WifiLock wlan;
     private volatile boolean zu;
@@ -46,6 +49,7 @@ final class Empfaenger {
     Empfaenger(Context c, byte[] schluessel, Horcher h) {
         horcher = h;
         this.schluessel = schluessel;
+        ein = new Einstellungen(c);
         netze = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
         WifiManager w = (WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         rundruf = w.createMulticastLock("echo:suche");
@@ -72,24 +76,42 @@ final class Empfaenger {
         });
     }
 
-    /** Im Hotspot des Haupthandys ist es selbst der Router: dort anrufen, solange keine Verbindung steht. */
+    /**
+     * Solange keine Verbindung steht, ruft die Anzeige selbst an: im Hotspot des Haupthandys ihren Router, im Heim-WLAN die
+     * zuletzt bekannte Adresse. Hilft das nicht, klopft sie ab und zu das ganze Heimnetz ab. So klappt es auch, wenn der Router
+     * Rundrufe verschluckt, Adressen neu vergibt oder ein VPN dem Haupthandy ausgehende Verbindungen sperrt.
+     */
     private void rufen() {
+        Network zuletzt = null;
+        long abklopfen = 0, abstand = 0;
         while (!zu) {
-            boolean frei;
-            synchronized (this) {
-                frei = aktiv == null;
-            }
-            if (frei) {
-                try {
-                    for (Network n : netze.getAllNetworks()) {
-                        NetworkCapabilities f = netze.getNetworkCapabilities(n);
-                        if (f == null || !f.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || f.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
-                        InetAddress r = router(netze.getLinkProperties(n));
-                        if (r != null) anrufen(n, new InetSocketAddress(r, Kanal.PORT_RUECK));
+            try {
+                Network n = frei() ? wlan() : null;
+                LinkProperties l = n == null ? null : netze.getLinkProperties(n);
+                LinkAddress eigene = eigene(l);
+                if (eigene != null) {
+                    if (!n.equals(zuletzt)) {
+                        zuletzt = n;
+                        abklopfen = SystemClock.elapsedRealtime() + 15000; // erst die schnellen Wege
+                        abstand = 60000;
                     }
-                } catch (RuntimeException e) {
-                    // Netz gerade im Wechsel
+                    InetAddress router = router(l);
+                    if (router != null) anrufen(n, new InetSocketAddress(router, Kanal.PORT_RUECK));
+                    String letzte = ein.letzteAdresse();
+                    if (frei() && !letzte.isEmpty()) {
+                        InetAddress a = InetAddress.getByName(letzte);
+                        if (!a.equals(router) && Netz.gleiches(a, eigene.getAddress(), eigene.getPrefixLength())) anrufen(n, new InetSocketAddress(a, Kanal.PORT_RUECK));
+                    }
+                    if (frei() && SystemClock.elapsedRealtime() >= abklopfen) {
+                        abklopfen(n, eigene.getAddress());
+                        abklopfen = SystemClock.elapsedRealtime() + abstand;
+                        abstand = Math.min(abstand * 2, 10 * 60000);
+                    }
                 }
+            } catch (IOException | RuntimeException e) {
+                // Netz gerade im Wechsel
+            } catch (InterruptedException e) {
+                return;
             }
             try {
                 Thread.sleep(10000);
@@ -97,6 +119,50 @@ final class Empfaenger {
                 return;
             }
         }
+    }
+
+    private void abklopfen(final Network n, InetAddress eigene) throws IOException, InterruptedException {
+        Suche.Quelle quelle = new Suche.Quelle() {
+            @Override
+            public Socket neu() throws IOException {
+                Socket s = new Socket();
+                try {
+                    n.bindSocket(s);
+                    return s;
+                } catch (IOException e) {
+                    s.close();
+                    throw e;
+                }
+            }
+        };
+        for (InetAddress a : Suche.anklopfen(Suche.nachbarn(eigene), Kanal.PORT_RUECK, quelle, 800)) {
+            if (frei()) anrufen(n, new InetSocketAddress(a, Kanal.PORT_RUECK));
+        }
+    }
+
+    private synchronized boolean frei() {
+        return !zu && aktiv == null;
+    }
+
+    private Network wlan() {
+        for (Network n : netze.getAllNetworks()) {
+            NetworkCapabilities f = netze.getNetworkCapabilities(n);
+            if (f != null && f.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !f.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return n;
+        }
+        return null;
+    }
+
+    private static LinkAddress eigene(LinkProperties l) {
+        if (l != null) {
+            for (LinkAddress a : l.getLinkAddresses()) if (a.getAddress() instanceof Inet4Address) return a;
+        }
+        return null;
+    }
+
+    /** Nur Adressen im Heimnetz: Der Router steht ohnehin fest und würde die gemerkte Adresse unterwegs überschreiben. */
+    private void merken(InetAddress a) {
+        Network n = wlan();
+        if (a instanceof Inet4Address && !a.equals(n == null ? null : router(netze.getLinkProperties(n)))) ein.letzteAdresse(a.getHostAddress());
     }
 
     private static InetAddress router(LinkProperties l) {
@@ -118,7 +184,7 @@ final class Empfaenger {
             s.connect(ziel, 3000);
             k = Kanal.verbinden(s, schluessel, true);
         } catch (IOException e) {
-            // zu Hause ist der Router ein echter Router und nimmt nicht an
+            // dort ist nicht das Haupthandy
             schliessen(s);
             return;
         }
@@ -130,6 +196,7 @@ final class Empfaenger {
             }
             aktiv = k;
         }
+        merken(ziel.getAddress());
         zuhoeren(k);
     }
 
@@ -204,6 +271,7 @@ final class Empfaenger {
                 if (aktiv != null) aktiv.close();
                 aktiv = k;
             }
+            merken(s.getInetAddress());
             zuhoeren(k);
         } catch (IOException e) {
             // falscher Code
